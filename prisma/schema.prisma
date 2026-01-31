@@ -1,0 +1,233 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String     @id @default(cuid())
+  walletAddress    String     @unique
+  chain            String // SOL, ETH, BNB
+  totalVolume      Decimal    @default(0)
+  cashbackEligible Decimal    @default(0)
+  cashbackAmount   Decimal    @default(0)
+  status           UserStatus @default(ACTIVE)
+  referredBy       String? // Wallet address of the person who referred this user
+  accessCode       String?    @unique // Access code for this user (generated when eligible)
+  isApeItWallet    Boolean    @default(false) // Whether wallet is from Ape It Wallet app
+  joinDate         DateTime   @default(now())
+  lastActivity     DateTime   @updatedAt
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  // Relations
+  transactions   Transaction[]
+  cashbacks      Cashback[]
+  cashbackSplits CashbackSplit[] @relation("RefereeSplits")
+  referrerSplits CashbackSplit[] @relation("ReferrerSplits")
+
+  @@map("users")
+}
+
+model Ambassador {
+  id              String      @id @default(cuid())
+  name            String
+  email           String      @unique
+  password        String
+  walletAddress   String      @unique
+  chain           String
+  isActive        Boolean     @default(true)
+  totalReferrals  Int         @default(0)
+  totalEarnings   Decimal     @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  accessCodes     AccessCode[]
+
+  @@map("ambassadors")
+}
+
+model AccessCode {
+  id              String   @id @default(cuid())
+  code            String   @unique // The access code (e.g., "APE123456")
+  ambassadorId    String   // Ambassador ID (references Ambassador.id)
+  ambassadorWallet String  // Ambassador wallet address
+  isActive        Boolean  @default(true)
+  usedCount       Int      @default(0) // How many times this code has been used
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  ambassador      Ambassador @relation(fields: [ambassadorId], references: [id], onDelete: Cascade)
+
+  @@map("access_codes")
+}
+
+model Transaction {
+  id              String   @id @default(cuid())
+  userWallet      String
+  amount          Decimal
+  gasFee          Decimal  @default(0) // Gas fee collected from this transaction
+  chain           String // SOL, ETH, BNB
+  transactionHash String   @unique
+  timestamp       DateTime
+  isTaxWallet     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  // Relations
+  user     User      @relation(fields: [userWallet], references: [walletAddress])
+  cashback Cashback?
+
+  @@map("transactions")
+}
+
+model Cashback {
+  id          String         @id @default(cuid())
+  userId      String
+  userWallet  String
+  amount      Decimal
+  status      CashbackStatus @default(PENDING)
+  processedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relations
+  user        User           @relation(fields: [userId], references: [id])
+  transaction Transaction?   @relation(fields: [id], references: [id])
+  split       CashbackSplit?
+
+  @@map("cashbacks")
+}
+
+model CashbackSplit {
+  id             String   @id @default(cuid())
+  cashbackId     String   @unique
+  refereeId      String // User who made the transaction
+  refereeWallet  String
+  refereeAmount  Decimal // 50% of cashback
+  referrerId     String? // User who referred (if exists)
+  referrerWallet String?
+  referrerAmount Decimal  @default(0) // 50% of cashback (if referrer exists)
+  totalCashback  Decimal // Total cashback before split
+  transactionId  String? // Related transaction
+  month          Int // Month (1-12)
+  year           Int // Year
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  cashback Cashback @relation(fields: [cashbackId], references: [id])
+  referee  User     @relation("RefereeSplits", fields: [refereeId], references: [id])
+  referrer User?    @relation("ReferrerSplits", fields: [referrerId], references: [id], onDelete: SetNull)
+
+  @@map("cashback_splits")
+}
+
+model MonthlyReport {
+  id                  String    @id @default(cuid())
+  month               Int // Month (1-12)
+  year                Int // Year
+  totalVolume         Decimal   @default(0) // Total transaction volume
+  totalGasFees        Decimal   @default(0) // Total gas fees collected
+  totalCashback       Decimal   @default(0) // Total cashback owed
+  totalRefereeAmount  Decimal   @default(0) // Total for referees (50%)
+  totalReferrerAmount Decimal   @default(0) // Total for referrers (50%)
+  transactionCount    Int       @default(0)
+  eligibleUsersCount  Int       @default(0)
+  status              String    @default("PENDING") // PENDING, CALCULATED, PAID
+  calculatedAt        DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([month, year])
+  @@map("monthly_reports")
+}
+
+model TaxWallet {
+  id               String   @id @default(cuid())
+  address          String   @unique
+  chain            String // SOL, ETH, BNB
+  totalVolume      Decimal  @default(0)
+  transactionCount Int      @default(0)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("tax_wallets")
+}
+
+model Admin {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  password  String
+  role      AdminRole @default(ADMIN)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("admins")
+}
+
+model Contest {
+  id        String   @id @default(cuid())
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants ContestParticipant[]
+
+  @@map("contests")
+}
+
+model ContestParticipant {
+  id          String   @id @default(cuid())
+  contestId   String
+  displayName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  wallets ContestWallet[]
+
+  @@map("contest_participants")
+}
+
+model ContestWallet {
+  id            String   @id @default(cuid())
+  participantId String
+  walletAddress String
+  chain         String
+  createdAt     DateTime @default(now())
+
+  participant ContestParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, walletAddress])
+  @@map("contest_wallets")
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  PROCESSED
+  SUSPENDED
+}
+
+enum CashbackStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum AdminRole {
+  ADMIN
+  SUPER_ADMIN
+}
