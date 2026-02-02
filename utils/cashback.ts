@@ -142,13 +142,17 @@ export function formatCurrency(amount: number, currency: string = 'USD'): string
 /**
  * Format date for display
  */
-export function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString('en-US', {
+export function formatDate(dateString: string | null | undefined): string {
+  if (!dateString) return '-'
+  const d = new Date(dateString)
+  const t = d.getTime()
+  if (Number.isNaN(t) || t <= 0) return '-'
+  return d.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
   })
 }
 

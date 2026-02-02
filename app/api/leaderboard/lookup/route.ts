@@ -7,7 +7,9 @@ const lookupSchema = z.object({
 })
 
 function normalizeWallet(walletAddress: string): string {
-  return walletAddress.trim().toLowerCase()
+  const trimmed = walletAddress.trim()
+  if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+  return trimmed
 }
 
 export async function POST(request: NextRequest) {
@@ -26,18 +28,6 @@ export async function POST(request: NextRequest) {
     }
 
     const walletAddress = normalizeWallet(parsed.data.walletAddress)
-
-    const apeitUser = await prisma.user.findUnique({
-      where: { walletAddress },
-      select: { isApeItWallet: true },
-    })
-
-    if (!apeitUser || apeitUser.isApeItWallet !== true) {
-      return NextResponse.json(
-        { error: 'Only ApeIt wallet addresses can be used here' },
-        { status: 400 }
-      )
-    }
 
     const wallet = await prisma.contestWallet.findFirst({
       where: { walletAddress },

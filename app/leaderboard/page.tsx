@@ -67,6 +67,12 @@ export default function LeaderboardPage() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!participantId) return
+    if (!data?.me?.displayName) return
+    setDisplayName((prev) => (prev.trim().length > 0 ? prev : data.me!.displayName))
+  }, [participantId, data?.me?.displayName])
+
   const fetchLeaderboard = async (pid?: string | null) => {
     try {
       setError(null)
@@ -100,14 +106,17 @@ export default function LeaderboardPage() {
   const myTxCount = data?.me?.taxWalletTxCount ?? null
   const myWallets = data?.me?.maskedWallets ?? []
   const minQualifiedVolume = data?.minQualifiedVolume ?? 200
+  const maxQualifiedVolume = 500
 
   const canSubmit = useMemo(() => {
-    if (!displayName.trim() || displayName.trim().length < 2) return false
+    if (!participantId) {
+      if (!displayName.trim() || displayName.trim().length < 2) return false
+    }
     const validWallets = walletAddresses
       .map((w) => w.trim())
       .filter((w) => w.length > 0)
     return validWallets.length > 0
-  }, [displayName, walletAddresses])
+  }, [displayName, walletAddresses, participantId])
 
   const onJoin = async () => {
     if (!canSubmit) return
@@ -118,7 +127,7 @@ export default function LeaderboardPage() {
 
       const payload = {
         participantId: participantId || undefined,
-        displayName: displayName.trim(),
+        displayName: (displayName.trim() || data?.me?.displayName || '').trim(),
         walletAddresses: walletAddresses.map((w) => w.trim()).filter((w) => w.length > 0),
       }
 
@@ -226,7 +235,10 @@ export default function LeaderboardPage() {
               {data?.contest?.name || 'Trading Volume Contest'}
             </p>
             <p className="text-xs text-gray-400 mt-1">
-              Minimum to qualify: <span className="text-gray-200 font-semibold">{formatCurrency(minQualifiedVolume)}</span>
+              Minimum to qualify:{' '}
+              <span className="text-gray-200 font-semibold">
+                {formatCurrency(minQualifiedVolume)} - {formatCurrency(maxQualifiedVolume)}
+              </span>
             </p>
           </div>
 
@@ -288,7 +300,7 @@ export default function LeaderboardPage() {
               )}
 
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Trader Name (required)</label>
+                <label className="block text-sm text-gray-300 mb-1">Trader Name {participantId ? '(saved)' : '(required)'}</label>
                 <input
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
@@ -336,7 +348,7 @@ export default function LeaderboardPage() {
                 </div>
 
                 <p className="text-xs text-gray-500 mt-1">
-                  Only wallets created by the ApeIt app can join.
+                  You can join before trading. Trading volume will update after you start trading with Apeitwallet.
                 </p>
               </div>
 
@@ -349,6 +361,45 @@ export default function LeaderboardPage() {
               </button>
 
               <div className="bg-primary-900/40 border border-primary-700 rounded-lg p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-white font-semibold">Contest Requirements</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">Complete all steps to be eligible.</p>
+                  </div>
+                  <span className="text-[11px] px-2 py-1 rounded-md border border-primary-700 text-gray-300 bg-primary-900/60">
+                    Rules
+                  </span>
+                </div>
+                <div className="text-xs text-gray-200 mt-3 space-y-2">
+                  <p className="flex gap-2"><span className="text-gray-400">1.</span><span>Join our X and telegram community</span></p>
+                  <p className="flex gap-2"><span className="text-gray-400">2.</span><span>Repost our volume trading contest announcement.</span></p>
+                  <p className="flex gap-2"><span className="text-gray-400">3.</span><span>Tag three active Degen traders</span></p>
+                  <p className="flex gap-2"><span className="text-gray-400">4.</span><span>Start trading with Apeitwallet</span></p>
+                </div>
+              </div>
+
+              <div className="bg-primary-900/40 border border-primary-700 rounded-lg p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-white font-semibold">Prize Pool Breakdown</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">Based on leaderboard trading volume.</p>
+                  </div>
+                  <span className="text-[11px] px-2 py-1 rounded-md border border-primary-700 text-gray-300 bg-primary-900/60">
+                    Rewards
+                  </span>
+                </div>
+                <div className="text-xs text-gray-200 mt-3 space-y-2">
+                  <p>🥇 1st: $1,500</p>
+                  <p>🥈 2nd: $800</p>
+                  <p>🥉 3rd: $500</p>
+                  <p>4th–5th: $400 each</p>
+                  <p>6th–10th: $150 each</p>
+                  <p>11th–20th: $55 each</p>
+                  <p>$100 for the 3 best losers.</p>
+                </div>
+              </div>
+
+              <div className="bg-primary-900/40 border border-primary-700 rounded-lg p-3">
                 <p className="text-xs text-gray-400">Your position</p>
                 <p className="text-white font-semibold">
                   {myRank ? `#${myRank}` : 'Not ranked yet'}
@@ -358,7 +409,9 @@ export default function LeaderboardPage() {
                     {data.me.qualified ? (
                       <span className="text-green-300">Qualified</span>
                     ) : (
-                      <span className="text-yellow-300">Not qualified yet (need {formatCurrency(minQualifiedVolume)})</span>
+                      <span className="text-yellow-300">
+                        Not qualified yet (need {formatCurrency(minQualifiedVolume)} - {formatCurrency(maxQualifiedVolume)})
+                      </span>
                     )}
                   </p>
                 )}

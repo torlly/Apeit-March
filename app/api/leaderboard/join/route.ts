@@ -11,7 +11,126 @@ const joinSchema = z.object({
 })
 
 function normalizeWallet(walletAddress: string): string {
-  return walletAddress.trim().toLowerCase()
+  const trimmed = walletAddress.trim()
+  if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+  return trimmed
+}
+
+function walletKey(walletAddress: string): string {
+  const trimmed = walletAddress.trim()
+  if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+  return trimmed
+}
+
+async function resolveWalletRow(walletAddress: string): Promise<ApeitUserRow> {
+  const normalized = normalizeWallet(walletAddress)
+  const isEvm = normalized.toLowerCase().startsWith('0x')
+
+  const user = await prisma.user.findFirst({
+    where: {
+      walletAddress: isEvm
+        ? { equals: normalized, mode: 'insensitive' }
+        : { equals: normalized, mode: 'insensitive' },
+    },
+    select: { walletAddress: true, chain: true },
+  })
+
+  if (user) {
+    return { walletAddress: normalizeWallet(user.walletAddress), chain: user.chain }
+  }
+
+  return { walletAddress: normalized, chain: isEvm ? 'ETH' : 'SOL' }
+}
+
+async function ensureApeItWalletRow(walletAddress: string): Promise<ApeitUserRow | null> {
+  const normalized = normalizeWallet(walletAddress)
+  const isEvm = normalized.toLowerCase().startsWith('0x')
+
+  const user = await prisma.user.findFirst({
+    where: {
+      walletAddress: isEvm
+        ? { equals: normalized, mode: 'insensitive' }
+        : { equals: normalized, mode: 'insensitive' },
+    },
+    select: { walletAddress: true, chain: true, isApeItWallet: true },
+  })
+
+  if (user?.isApeItWallet === true) {
+    return { walletAddress: normalizeWallet(user.walletAddress), chain: user.chain }
+  }
+
+  // If the wallet exists in our User table, treat it as an ApeIt-issued wallet.
+  // The isApeItWallet flag is used for cashback eligibility (tax-wallet proof) and may not
+  // be set for brand-new wallets that haven't traded yet.
+  if (user) {
+    return { walletAddress: normalizeWallet(user.walletAddress), chain: user.chain }
+  }
+
+  const possibleTxWallets = (() => {
+    if (isEvm) return [normalized]
+    const lower = normalized.toLowerCase()
+    return lower === normalized ? [normalized] : [normalized, lower]
+  })()
+
+  const hasTaxWalletTransactions = await prisma.transaction.findFirst({
+    where: {
+      isTaxWallet: true,
+      OR: possibleTxWallets.map((w) => ({ userWallet: w })),
+    },
+    select: { id: true },
+  })
+
+  if (!hasTaxWalletTransactions) {
+    try {
+      const { blockchainService } = await import('@/services/blockchain')
+      const { transactions } = await blockchainService.getAllTaxWalletTransactions('all')
+      const hasTransactionsToTaxWallets = transactions.some((tx) =>
+        tx.isTaxWallet && tx.from?.toLowerCase() === normalized.toLowerCase()
+      )
+
+      if (!hasTransactionsToTaxWallets) return null
+
+      if (user) {
+        await prisma.user.update({
+          where: { walletAddress: user.walletAddress },
+          data: { isApeItWallet: true },
+        })
+        return { walletAddress: normalizeWallet(user.walletAddress), chain: user.chain }
+      }
+
+      const created = await prisma.user.create({
+        data: {
+          walletAddress: normalized,
+          chain: isEvm ? 'ETH' : 'SOL',
+          isApeItWallet: true,
+        },
+        select: { walletAddress: true, chain: true },
+      })
+
+      return { walletAddress: normalizeWallet(created.walletAddress), chain: created.chain }
+    } catch {
+      return null
+    }
+  }
+
+  if (user) {
+    await prisma.user.update({
+      where: { walletAddress: user.walletAddress },
+      data: { isApeItWallet: true },
+    })
+    return { walletAddress: normalizeWallet(user.walletAddress), chain: user.chain }
+  }
+
+  const created = await prisma.user.create({
+    data: {
+      walletAddress: normalized,
+      chain: isEvm ? 'ETH' : 'SOL',
+      isApeItWallet: true,
+    },
+    select: { walletAddress: true, chain: true },
+  })
+
+  return { walletAddress: normalizeWallet(created.walletAddress), chain: created.chain }
 }
 
 export async function POST(request: NextRequest) {
@@ -42,26 +161,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Maximum 3 wallets allowed' }, { status: 400 })
     }
 
-    const apeitUsers: ApeitUserRow[] = await prisma.user.findMany({
-      where: {
-        walletAddress: { in: walletAddresses },
-        isApeItWallet: true,
-      },
-      select: { walletAddress: true, chain: true },
-    })
-
-    const allowed = new Set(apeitUsers.map((u: ApeitUserRow) => u.walletAddress.toLowerCase()))
-    const invalid = walletAddresses.filter((w) => !allowed.has(w.toLowerCase()))
-    if (invalid.length > 0) {
-      return NextResponse.json(
-        { error: 'Only ApeIt wallet addresses can join this contest' },
-        { status: 400 }
-      )
-    }
+    const walletRows: ApeitUserRow[] = await Promise.all(walletAddresses.map((wa) => resolveWalletRow(wa)))
 
     const contest =
       (await prisma.contest.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'desc' } })) ||
-      (await prisma.contest.create({ data: { name: 'Trading Volume Contest', isActive: true } }))
+      (await prisma.contest.create({
+        data: { name: 'Trading Volume Contest', isActive: true },
+      }))
 
     const participant = participantId
       ? await prisma.contestParticipant.update({
@@ -75,9 +181,9 @@ export async function POST(request: NextRequest) {
     await prisma.contestWallet.deleteMany({ where: { participantId: participant.id } })
 
     await prisma.contestWallet.createMany({
-      data: apeitUsers.map((u: ApeitUserRow) => ({
+      data: walletRows.map((u: ApeitUserRow) => ({
         participantId: participant.id,
-        walletAddress: u.walletAddress.toLowerCase(),
+        walletAddress: normalizeWallet(u.walletAddress),
         chain: (u.chain as any) || 'ETH',
       })),
       skipDuplicates: true,

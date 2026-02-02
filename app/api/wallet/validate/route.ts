@@ -17,6 +17,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const normalizedWalletAddress = (() => {
+      const trimmed = String(walletAddress).trim()
+      if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+      return trimmed
+    })()
+
+    const isEvm = normalizedWalletAddress.toLowerCase().startsWith('0x')
+
     // Validate wallet address format
     if (!/^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(walletAddress)) {
       return NextResponse.json(
@@ -32,8 +40,12 @@ export async function POST(request: NextRequest) {
     let existingUser = null
     if (process.env.DATABASE_URL) {
       try {
-        existingUser = await prisma.user.findUnique({
-          where: { walletAddress },
+        existingUser = await prisma.user.findFirst({
+          where: {
+            walletAddress: isEvm
+              ? { equals: normalizedWalletAddress, mode: 'insensitive' }
+              : { equals: normalizedWalletAddress, mode: 'insensitive' },
+          },
         })
 
         if (existingUser) {
@@ -56,10 +68,16 @@ export async function POST(request: NextRequest) {
     // This is the primary validation - if they've traded with tax wallets, they're using Ape It Wallet
     if (process.env.DATABASE_URL) {
       try {
+        const possibleTxWallets = (() => {
+          if (isEvm) return [normalizedWalletAddress]
+          const lower = normalizedWalletAddress.toLowerCase()
+          return lower === normalizedWalletAddress ? [normalizedWalletAddress] : [normalizedWalletAddress, lower]
+        })()
+
         const hasTaxWalletTransactions = await prisma.transaction.findFirst({
           where: {
-            userWallet: walletAddress.toLowerCase(),
             isTaxWallet: true,
+            OR: possibleTxWallets.map((w) => ({ userWallet: w })),
           }
         })
 
@@ -68,7 +86,7 @@ export async function POST(request: NextRequest) {
           if (existingUser && !existingUser.isApeItWallet) {
             try {
               await prisma.user.update({
-                where: { walletAddress },
+                where: { walletAddress: existingUser.walletAddress },
                 data: { isApeItWallet: true }
               })
             } catch (updateError) {
@@ -97,7 +115,7 @@ export async function POST(request: NextRequest) {
       
       // Check if this wallet has sent transactions to tax wallets
       const hasTransactionsToTaxWallets = transactions.some(tx => 
-        tx.from.toLowerCase() === walletAddress.toLowerCase() && tx.isTaxWallet
+        (tx.from?.toLowerCase() === normalizedWalletAddress.toLowerCase() && tx.isTaxWallet)
       )
 
       if (hasTransactionsToTaxWallets) {
@@ -106,13 +124,13 @@ export async function POST(request: NextRequest) {
           try {
             if (existingUser) {
               await prisma.user.update({
-                where: { walletAddress },
+                where: { walletAddress: existingUser.walletAddress },
                 data: { isApeItWallet: true }
               })
             } else {
               await prisma.user.create({
                 data: {
-                  walletAddress,
+                  walletAddress: normalizedWalletAddress,
                   chain: 'ETH', // Default, will be updated
                   isApeItWallet: true
                 }
@@ -150,7 +168,7 @@ export async function POST(request: NextRequest) {
         if (process.env.DATABASE_URL && existingUser && !existingUser.isApeItWallet) {
           try {
             await prisma.user.update({
-              where: { walletAddress },
+              where: { walletAddress: existingUser.walletAddress },
               data: { isApeItWallet: true }
             })
           } catch (error) {

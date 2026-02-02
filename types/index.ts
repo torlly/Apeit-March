@@ -5,7 +5,7 @@ export interface EligibleUser {
   taxWalletTransactions: number
   cashbackEligible: number
   cashbackAmount: number
-  lastTransaction: string
+  lastTransaction: string | null
   chain: 'SOL' | 'ETH' | 'BNB'
   status: 'active' | 'pending' | 'processed' | 'approved' | 'paid'
   joinDate: string

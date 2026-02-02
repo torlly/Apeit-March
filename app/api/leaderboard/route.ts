@@ -16,11 +16,24 @@ function maskWallet(walletAddress: string | null | undefined): string | null {
   return `${addr.slice(0, 6)}...${addr.slice(-6)}`
 }
 
+function normalizeWalletKey(walletAddress: string): string {
+  const trimmed = walletAddress.trim()
+  if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+  return trimmed
+}
+
 const MIN_QUALIFIED_VOLUME_USD = 200
 
 type MaskedWalletEntry = {
   masked: string | null
   chain: 'SOL' | 'ETH' | 'BNB' | null
+}
+
+type ActiveContestWindowRow = {
+  id: string
+  name: string
+  startAt: string | null
+  endAt: string | null
 }
 
 export async function GET(request: NextRequest) {
@@ -37,10 +50,48 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const participantId = searchParams.get('participantId') || null
 
-    const contest = await prisma.contest.findFirst({
-      where: { isActive: true },
-      orderBy: { createdAt: 'desc' },
-    })
+    const contest = await (async () => {
+      const columns = await prisma.$queryRaw<{ column_name: string }[]>`
+        select column_name
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'contests'
+          and column_name in ('startAt', 'endAt', 'startat', 'endat')
+      `
+
+      const present = new Set(columns.map((c) => c.column_name))
+      const hasCamel = present.has('startAt') || present.has('endAt')
+      const hasLower = present.has('startat') || present.has('endat')
+
+      if (hasCamel) {
+        const contestRows = await prisma.$queryRaw<ActiveContestWindowRow[]>`
+          select id, name, "startAt", "endAt"
+          from contests
+          where "isActive" = true
+          order by "createdAt" desc
+          limit 1
+        `
+        return contestRows[0] || null
+      }
+
+      if (hasLower) {
+        const contestRows = await prisma.$queryRaw<ActiveContestWindowRow[]>`
+          select id, name, startat as "startAt", endat as "endAt"
+          from contests
+          where "isActive" = true
+          order by "createdAt" desc
+          limit 1
+        `
+        return contestRows[0] || null
+      }
+
+      const fallback = await prisma.contest.findFirst({
+        where: { isActive: true },
+        orderBy: { createdAt: 'desc' },
+      })
+      if (!fallback) return null
+      return { id: fallback.id, name: fallback.name, startAt: null, endAt: null }
+    })()
 
     if (!contest) {
       return NextResponse.json({
@@ -63,32 +114,36 @@ export async function GET(request: NextRequest) {
       new Set(
         participants
           .flatMap((p: ParticipantWithWallets) => p.wallets)
-          .map((w: ContestWallet) => w.walletAddress.toLowerCase())
+          .map((w: ContestWallet) => normalizeWalletKey(w.walletAddress))
       )
     )
 
-    const users = await prisma.user.findMany({
-      where: { walletAddress: { in: walletAddresses } },
-      select: { walletAddress: true, totalVolume: true },
-    })
+    const startAt = contest.startAt ? new Date(contest.startAt) : null
+    const endAt = contest.endAt ? new Date(contest.endAt) : null
 
-    const txCounts = await prisma.transaction.groupBy({
+    const whereTx: any = {
+      userWallet: { in: walletAddresses },
+      isTaxWallet: true,
+    }
+    if (startAt && !Number.isNaN(startAt.getTime())) {
+      whereTx.timestamp = { ...(whereTx.timestamp || {}), gte: startAt }
+    }
+    if (endAt && !Number.isNaN(endAt.getTime())) {
+      whereTx.timestamp = { ...(whereTx.timestamp || {}), lte: endAt }
+    }
+
+    const txAgg = await prisma.transaction.groupBy({
       by: ['userWallet'],
-      where: {
-        userWallet: { in: walletAddresses },
-        isTaxWallet: true,
-      },
+      where: whereTx,
       _count: { _all: true },
+      _sum: { amount: true },
     })
 
     const volumeByWallet = new Map<string, number>()
-    for (const u of users) {
-      volumeByWallet.set(u.walletAddress.toLowerCase(), Number(u.totalVolume || 0))
-    }
-
     const txCountByWallet = new Map<string, number>()
-    for (const row of txCounts) {
-      txCountByWallet.set(row.userWallet.toLowerCase(), row._count._all)
+    for (const row of txAgg) {
+      volumeByWallet.set(normalizeWalletKey(row.userWallet), Number(row._sum.amount || 0))
+      txCountByWallet.set(normalizeWalletKey(row.userWallet), row._count._all)
     }
 
     const leaderboard = participants
@@ -105,11 +160,11 @@ export async function GET(request: NextRequest) {
           )
 
         const totalVolume = p.wallets.reduce((sum: number, w: ContestWallet) => {
-          return sum + (volumeByWallet.get(w.walletAddress.toLowerCase()) || 0)
+          return sum + (volumeByWallet.get(normalizeWalletKey(w.walletAddress)) || 0)
         }, 0)
 
         const taxWalletTxCount = p.wallets.reduce((sum: number, w: ContestWallet) => {
-          return sum + (txCountByWallet.get(w.walletAddress.toLowerCase()) || 0)
+          return sum + (txCountByWallet.get(normalizeWalletKey(w.walletAddress)) || 0)
         }, 0)
 
         const chains = Array.from(
@@ -158,7 +213,7 @@ export async function GET(request: NextRequest) {
       me,
     })
   } catch (error) {
-    console.error('Error fetching leaderboard:', error)
+    console.error('Error getting leaderboard:', error)
     return NextResponse.json({ error: 'Failed to fetch leaderboard' }, { status: 500 })
   }
 }

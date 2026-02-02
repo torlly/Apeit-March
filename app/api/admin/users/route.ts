@@ -64,6 +64,14 @@ export async function GET(request: NextRequest) {
       const taxWalletTransactionCount = taxWalletTransactions.length
       const lastTransaction = taxWalletTransactions[0]?.timestamp || user.transactions[0]?.timestamp || null
 
+      const lastTransactionIso = (() => {
+        if (!lastTransaction) return null
+        const d = new Date(lastTransaction)
+        const t = d.getTime()
+        if (Number.isNaN(t) || t <= 0) return null
+        return d.toISOString()
+      })()
+
       return {
         id: user.id,
         walletAddress: user.walletAddress,
@@ -73,7 +81,7 @@ export async function GET(request: NextRequest) {
         cashbackEligible: Number(user.cashbackEligible),
         cashbackAmount: Number(user.cashbackAmount),
         status: user.status.toLowerCase(),
-        lastTransaction: lastTransaction ? new Date(lastTransaction).toISOString() : null,
+        lastTransaction: lastTransactionIso,
         joinDate: user.joinDate.toISOString(),
         referredBy: user.referredBy,
         accessCode: user.accessCode,
