@@ -211,7 +211,7 @@ model ContestWallet {
 
   participant ContestParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 
-  @@unique([participantId, walletAddress])
+  @@unique([participantId, walletAddress, chain])
   @@map("contest_wallets")
 }
 

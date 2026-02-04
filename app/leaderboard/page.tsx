@@ -56,7 +56,9 @@ export default function LeaderboardPage() {
   const [lookingUp, setLookingUp] = useState(false)
 
   const [displayName, setDisplayName] = useState('')
-  const [walletAddresses, setWalletAddresses] = useState<string[]>([''])
+  const [wallets, setWallets] = useState<Array<{ walletAddress: string; chain: Chain }>>([
+    { walletAddress: '', chain: 'ETH' },
+  ])
 
   useEffect(() => {
     try {
@@ -112,11 +114,11 @@ export default function LeaderboardPage() {
     if (!participantId) {
       if (!displayName.trim() || displayName.trim().length < 2) return false
     }
-    const validWallets = walletAddresses
-      .map((w) => w.trim())
-      .filter((w) => w.length > 0)
+    const validWallets = wallets
+      .map((w) => ({ walletAddress: w.walletAddress.trim(), chain: w.chain }))
+      .filter((w) => w.walletAddress.length > 0)
     return validWallets.length > 0
-  }, [displayName, walletAddresses, participantId])
+  }, [displayName, wallets, participantId])
 
   const onJoin = async () => {
     if (!canSubmit) return
@@ -125,10 +127,15 @@ export default function LeaderboardPage() {
       setJoining(true)
       setError(null)
 
-      const payload = {
+      const payload: any = {
         participantId: participantId || undefined,
-        displayName: (displayName.trim() || data?.me?.displayName || '').trim(),
-        walletAddresses: walletAddresses.map((w) => w.trim()).filter((w) => w.length > 0),
+        wallets: wallets
+          .map((w) => ({ walletAddress: w.walletAddress.trim(), chain: w.chain }))
+          .filter((w) => w.walletAddress.length > 0),
+      }
+
+      if (!participantId) {
+        payload.displayName = (displayName.trim() || '').trim()
       }
 
       const res = await fetch('/api/leaderboard/join', {
@@ -152,6 +159,9 @@ export default function LeaderboardPage() {
       }
 
       await fetchLeaderboard(newId)
+
+      // After a successful update, clear the add-wallet inputs.
+      setWallets([{ walletAddress: '', chain: 'ETH' }])
     } catch (e: any) {
       setError(e?.message || 'Failed to join')
     } finally {
@@ -306,17 +316,24 @@ export default function LeaderboardPage() {
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="e.g. ApeTrader"
                   className="w-full px-3 py-2 bg-primary-900 border border-primary-700 rounded-lg text-white placeholder:text-gray-500"
+                  disabled={Boolean(participantId)}
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="block text-sm text-gray-300">ApeIt wallet addresses (ETH/BNB/SOL)</label>
+                  <label className="block text-sm text-gray-300">
+                    {participantId ? 'Add wallet addresses (ETH/BNB/SOL)' : 'Wallet addresses (ETH/BNB/SOL)'}
+                  </label>
                   <button
-                    onClick={() => setWalletAddresses((prev) => (prev.length >= 3 ? prev : [...prev, '']))}
+                    onClick={() =>
+                      setWallets((prev) =>
+                        prev.length >= 3 ? prev : [...prev, { walletAddress: '', chain: 'ETH' }]
+                      )
+                    }
                     className="inline-flex items-center gap-2 text-sm text-purple-300 hover:text-purple-200"
                     type="button"
-                    disabled={walletAddresses.length >= 3}
+                    disabled={wallets.length >= 3}
                   >
                     <Plus className="w-4 h-4" />
                     Add
@@ -324,22 +341,34 @@ export default function LeaderboardPage() {
                 </div>
 
                 <div className="mt-2 space-y-2">
-                  {walletAddresses.map((w, idx) => (
+                  {wallets.map((w, idx) => (
                     <div key={idx} className="flex gap-2">
+                      <select
+                        value={w.chain}
+                        onChange={(e) => {
+                          const chain = e.target.value as Chain
+                          setWallets((prev) => prev.map((x, i) => (i === idx ? { ...x, chain } : x)))
+                        }}
+                        className="px-2 py-2 bg-primary-900 border border-primary-700 rounded-lg text-white"
+                      >
+                        <option value="ETH">ETH</option>
+                        <option value="BNB">BNB</option>
+                        <option value="SOL">SOL</option>
+                      </select>
                       <input
-                        value={w}
+                        value={w.walletAddress}
                         onChange={(e) => {
                           const v = e.target.value
-                          setWalletAddresses((prev) => prev.map((x, i) => (i === idx ? v : x)))
+                          setWallets((prev) => prev.map((x, i) => (i === idx ? { ...x, walletAddress: v } : x)))
                         }}
                         placeholder="ApeIt wallet address"
                         className="flex-1 px-3 py-2 bg-primary-900 border border-primary-700 rounded-lg text-white placeholder:text-gray-500"
                       />
                       <button
-                        onClick={() => setWalletAddresses((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => setWallets((prev) => prev.filter((_, i) => i !== idx))}
                         className="px-3 py-2 rounded-lg border border-primary-700 text-gray-300 hover:text-white"
                         type="button"
-                        disabled={walletAddresses.length === 1}
+                        disabled={wallets.length === 1}
                       >
                         <Trash className="w-4 h-4" />
                       </button>

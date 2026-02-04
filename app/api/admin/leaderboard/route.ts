@@ -22,6 +22,10 @@ function normalizeWalletKey(walletAddress: string): string {
   return trimmed
 }
 
+function walletChainKey(walletAddress: string, chain: string | null | undefined): string {
+  return `${normalizeWalletKey(walletAddress)}:${normalizeChain(chain || '') || ''}`
+}
+
 const MIN_QUALIFIED_VOLUME_USD = 200
 
 type MaskedWalletEntry = {
@@ -137,7 +141,7 @@ export async function GET(request: NextRequest) {
     }
 
     const txAgg = await prisma.transaction.groupBy({
-      by: ['userWallet'],
+      by: ['userWallet', 'chain'],
       where: whereTx,
       _count: { _all: true },
       _sum: { amount: true },
@@ -146,8 +150,9 @@ export async function GET(request: NextRequest) {
     const volumeByWallet = new Map<string, number>()
     const txCountByWallet = new Map<string, number>()
     for (const row of txAgg) {
-      volumeByWallet.set(normalizeWalletKey(row.userWallet), Number(row._sum.amount || 0))
-      txCountByWallet.set(normalizeWalletKey(row.userWallet), row._count._all)
+      const key = walletChainKey(row.userWallet, (row as any).chain)
+      volumeByWallet.set(key, Number(row._sum.amount || 0))
+      txCountByWallet.set(key, row._count._all)
     }
 
     const leaderboard = participants
@@ -164,11 +169,11 @@ export async function GET(request: NextRequest) {
           )
 
         const totalVolume = p.wallets.reduce((sum: number, w: ContestWalletRow) => {
-          return sum + (volumeByWallet.get(normalizeWalletKey(w.walletAddress)) || 0)
+          return sum + (volumeByWallet.get(walletChainKey(w.walletAddress, w.chain)) || 0)
         }, 0)
 
         const taxWalletTxCount = p.wallets.reduce((sum: number, w: ContestWalletRow) => {
-          return sum + (txCountByWallet.get(normalizeWalletKey(w.walletAddress)) || 0)
+          return sum + (txCountByWallet.get(walletChainKey(w.walletAddress, w.chain)) || 0)
         }, 0)
 
         const chains = Array.from(
