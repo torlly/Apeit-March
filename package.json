@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "node .next/standalone/server.js",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
     "build:production": "NODE_ENV=production next build",
-    "start:production": "NODE_ENV=production next start"
+    "start:production": "NODE_ENV=production node .next/standalone/server.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
