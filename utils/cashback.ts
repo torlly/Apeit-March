@@ -32,7 +32,7 @@ export function calculateCashback(tradingVolume: number, rate: number = CASHBACK
 }
 
 /**
- * Calculate cashback split for referral system (50/50)
+ * Calculate cashback split for referral system (70/30)
  */
 export function calculateCashbackSplit(
   totalCashback: number,
@@ -46,8 +46,8 @@ export function calculateCashbackSplit(
   }
   
   return {
-    refereeAmount: totalCashback * 0.5, // 50% to referee
-    referrerAmount: totalCashback * 0.5, // 50% to referrer
+    refereeAmount: totalCashback * 0.7, // 70% to referee
+    referrerAmount: totalCashback * 0.3, // 30% to referrer
   }
 }
 

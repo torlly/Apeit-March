@@ -30,6 +30,7 @@ interface Ambassador {
     eligibleReferrals: number
     totalVolume: number
     totalEarnings: number
+    totalTaxWalletTxCount?: number
   }
 }
 
@@ -42,6 +43,8 @@ export default function AmbassadorsPage() {
   const [showReferralsModal, setShowReferralsModal] = useState(false)
   const [selectedAmbassador, setSelectedAmbassador] = useState<Ambassador | null>(null)
   const [referrals, setReferrals] = useState<any[]>([])
+  const [referralsMonthly, setReferralsMonthly] = useState<Array<{ month: string; count: number }>>([])
+  const [taxTxMonthly, setTaxTxMonthly] = useState<Array<{ month: string; count: number }>>([])
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   
   // Form state
@@ -154,6 +157,8 @@ export default function AmbassadorsPage() {
       if (response.ok) {
         const data = await response.json()
         setReferrals(data.referrals || [])
+        setReferralsMonthly(data?.monthly?.referrals || [])
+        setTaxTxMonthly(data?.monthly?.taxWalletTransactions || [])
         setSelectedAmbassador(ambassador)
         setShowReferralsModal(true)
       } else {
@@ -192,6 +197,7 @@ export default function AmbassadorsPage() {
     total: ambassadors.length,
     active: ambassadors.filter(a => a.isActive).length,
     totalReferrals: ambassadors.reduce((sum, a) => sum + (a.stats?.totalReferrals || 0), 0),
+    totalTaxWalletTxCount: ambassadors.reduce((sum, a) => sum + (a.stats?.totalTaxWalletTxCount || 0), 0),
     totalEarnings: ambassadors.reduce((sum, a) => sum + (a.stats?.totalEarnings || 0), 0)
   }
 
@@ -232,7 +238,7 @@ export default function AmbassadorsPage() {
           )}
 
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Ambassadors</div>
               <div className="text-2xl font-bold text-white">{summaryStats.total}</div>
@@ -244,6 +250,10 @@ export default function AmbassadorsPage() {
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Referrals</div>
               <div className="text-2xl font-bold text-blue-400">{summaryStats.totalReferrals}</div>
+            </div>
+            <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
+              <div className="text-gray-400 text-sm mb-1">Total Transactions</div>
+              <div className="text-2xl font-bold text-green-400">{summaryStats.totalTaxWalletTxCount}</div>
             </div>
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Earnings</div>
@@ -285,6 +295,7 @@ export default function AmbassadorsPage() {
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Referral Code</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Wallet Address</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Referrals</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Transactions</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Earnings</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Status</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Actions</th>
@@ -322,6 +333,11 @@ export default function AmbassadorsPage() {
                               </span>
                             )}
                           </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-green-400 font-semibold">
+                            {ambassador.stats?.totalTaxWalletTxCount || 0}
+                          </span>
                         </td>
                         <td className="px-4 py-3">
                           <span className="text-purple-400 font-semibold">
@@ -462,6 +478,8 @@ export default function AmbassadorsPage() {
                   setShowReferralsModal(false)
                   setSelectedAmbassador(null)
                   setReferrals([])
+                  setReferralsMonthly([])
+                  setTaxTxMonthly([])
                 }}
                 className="text-gray-400 hover:text-white"
               >
@@ -470,6 +488,62 @@ export default function AmbassadorsPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
+              {(referralsMonthly.length > 0 || taxTxMonthly.length > 0) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                  <div className="bg-primary-700/30 rounded-lg p-4 border border-primary-600">
+                    <h3 className="text-white font-semibold mb-3">Referrals by Month</h3>
+                    {referralsMonthly.length === 0 ? (
+                      <p className="text-gray-400 text-sm">No data</p>
+                    ) : (
+                      <div className="overflow-hidden rounded-md border border-primary-600">
+                        <table className="w-full text-sm">
+                          <thead className="bg-primary-700">
+                            <tr>
+                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-300 uppercase">Month</th>
+                              <th className="px-3 py-2 text-right text-xs font-medium text-gray-300 uppercase">Count</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-primary-600">
+                            {referralsMonthly.map((r) => (
+                              <tr key={r.month} className="bg-primary-800/20">
+                                <td className="px-3 py-2 text-gray-200">{r.month}</td>
+                                <td className="px-3 py-2 text-right text-gray-200">{r.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-primary-700/30 rounded-lg p-4 border border-primary-600">
+                    <h3 className="text-white font-semibold mb-3">Tax-Wallet Transactions by Month</h3>
+                    {taxTxMonthly.length === 0 ? (
+                      <p className="text-gray-400 text-sm">No data</p>
+                    ) : (
+                      <div className="overflow-hidden rounded-md border border-primary-600">
+                        <table className="w-full text-sm">
+                          <thead className="bg-primary-700">
+                            <tr>
+                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-300 uppercase">Month</th>
+                              <th className="px-3 py-2 text-right text-xs font-medium text-gray-300 uppercase">Count</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-primary-600">
+                            {taxTxMonthly.map((r) => (
+                              <tr key={r.month} className="bg-primary-800/20">
+                                <td className="px-3 py-2 text-gray-200">{r.month}</td>
+                                <td className="px-3 py-2 text-right text-gray-200">{r.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {referrals.length === 0 ? (
                 <div className="text-center py-8">
                   <Users className="w-12 h-12 text-gray-600 mx-auto mb-4" />

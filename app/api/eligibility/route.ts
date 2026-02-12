@@ -3,6 +3,12 @@ import { blockchainService } from '@/services/blockchain'
 import { rateLimit } from '@/lib/rate-limit'
 import { prisma } from '@/lib/prisma'
 
+type WalletEntry = { chain?: 'SOL' | 'ETH' | 'BNB'; walletAddress: string }
+
+function isValidWalletAddress(value: string): boolean {
+  return /^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(value)
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting
@@ -14,13 +20,32 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { walletAddress, accessCode } = await request.json()
-    
-    if (!walletAddress) {
-      return NextResponse.json(
-        { error: 'Wallet address is required' },
-        { status: 400 }
-      )
+    const body = await request.json()
+    const walletAddress: string | undefined = body?.walletAddress
+    const accessCode: string | undefined = body?.accessCode
+    const walletsInput: unknown = body?.wallets
+
+    const wallets: Array<{ walletAddress: string; chain?: 'SOL' | 'ETH' | 'BNB' }> = (() => {
+      if (Array.isArray(walletsInput)) {
+        const cleaned = (walletsInput as WalletEntry[])
+          .map((w) => ({
+            walletAddress: String(w?.walletAddress || '').trim(),
+            chain: w?.chain,
+          }))
+          .filter((w) => w.walletAddress.length > 0)
+          .slice(0, 3)
+
+        if (cleaned.length > 0) return cleaned
+      }
+
+      const wa = String(walletAddress || '').trim()
+      return wa ? [{ walletAddress: wa }] : []
+    })()
+
+    const primaryWallet = wallets[0]?.walletAddress || ''
+
+    if (!primaryWallet) {
+      return NextResponse.json({ error: 'Wallet address is required' }, { status: 400 })
     }
 
     if (!accessCode || !accessCode.trim()) {
@@ -30,19 +55,17 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Validate wallet address format
-    if (!/^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(walletAddress)) {
-      return NextResponse.json(
-        { error: 'Invalid wallet address format' },
-        { status: 400 }
-      )
+    for (const w of wallets) {
+      if (!isValidWalletAddress(w.walletAddress)) {
+        return NextResponse.json({ error: 'Invalid wallet address format' }, { status: 400 })
+      }
     }
 
     // Validate wallet is from Ape It Wallet app
     if (process.env.DATABASE_URL) {
       try {
         const user = await prisma.user.findUnique({
-          where: { walletAddress }
+          where: { walletAddress: primaryWallet }
         })
         
         // If user exists but not marked as Ape It Wallet, check validation
@@ -61,7 +84,7 @@ export async function POST(request: NextRequest) {
     let existingUser = null
     try {
       existingUser = await prisma.user.findUnique({
-        where: { walletAddress: walletAddress.toLowerCase() },
+        where: { walletAddress: primaryWallet.toLowerCase() },
         select: { referredBy: true }
       })
 
@@ -126,7 +149,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Prevent self-referral
-      if (referrerWallet && referrerWallet.toLowerCase() === walletAddress.toLowerCase()) {
+      if (referrerWallet && referrerWallet.toLowerCase() === primaryWallet.toLowerCase()) {
         return NextResponse.json(
           { error: 'You cannot use your own referral code' },
           { status: 400 }
@@ -151,25 +174,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    console.log(`Checking eligibility for wallet: ${walletAddress}`)
+    console.log(`Checking eligibility for wallet: ${primaryWallet}`)
 
     // Method 1: Check user's wallet directly for transactions to tax wallets
     // This is more reliable than checking tax wallet transactions
     const { blockchainAPIs } = await import('@/services/blockchain-apis')
     
-    // Detect chain from wallet address format
-    const isSolana = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletAddress) && !walletAddress.startsWith('0x')
-    const isEthereum = /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
-    
-    // Only check the appropriate chain(s) for this wallet address
     let allUserTransactions: any[] = []
     
     // Optimized: Check cache first (cache for 5 minutes)
-    const cacheKey = `eligibility:${walletAddress.toLowerCase()}`
+    const cacheKey = `eligibility:${primaryWallet.toLowerCase()}`
     if (process.env.DATABASE_URL) {
       try {
         const cachedUser = await prisma.user.findUnique({
-          where: { walletAddress },
+          where: { walletAddress: primaryWallet },
           select: { 
             totalVolume: true, 
             lastActivity: true,
@@ -198,42 +216,47 @@ export async function POST(request: NextRequest) {
     // This should be enough to determine eligibility and show recent activity
     const TRANSACTION_LIMIT = 200
     
-    if (isSolana) {
-      // Solana address - only check Solana
-      console.log(`Detected Solana address, checking Solana transactions only`)
-      const solTxs = await blockchainAPIs.getSolanaTransactions(walletAddress, TRANSACTION_LIMIT).catch((err) => {
-        console.error('Error fetching Solana transactions:', err)
-        return []
-      })
-      allUserTransactions = solTxs
-      console.log(`Fetched ${solTxs.length} Solana transactions for ${walletAddress}`)
-    } else if (isEthereum) {
-      // Ethereum/BSC address - check both ETH and BSC
-      console.log(`Detected Ethereum/BSC address, checking ETH and BSC transactions`)
-      const [ethTxs, bnbTxs] = await Promise.all([
-        blockchainAPIs.getEthereumTransactions(walletAddress, TRANSACTION_LIMIT).catch(() => []),
-        blockchainAPIs.getBSCTransactions(walletAddress, TRANSACTION_LIMIT).catch(() => [])
-      ])
-      allUserTransactions = [...ethTxs, ...bnbTxs]
-    } else {
-      // Unknown format - try all chains
-      console.log(`Unknown address format, checking all chains`)
+    for (const w of wallets) {
+      const wa = w.walletAddress
+      const isSolana = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wa) && !wa.startsWith('0x')
+      const isEthereum = /^0x[a-fA-F0-9]{40}$/.test(wa)
+
+      if (isSolana || w.chain === 'SOL') {
+        const solTxs = await blockchainAPIs.getSolanaTransactions(wa, TRANSACTION_LIMIT).catch((err) => {
+          console.error('Error fetching Solana transactions:', err)
+          return []
+        })
+        allUserTransactions.push(...solTxs)
+        continue
+      }
+
+      if (isEthereum || w.chain === 'ETH' || w.chain === 'BNB') {
+        const [ethTxs, bnbTxs] = await Promise.all([
+          blockchainAPIs.getEthereumTransactions(wa, TRANSACTION_LIMIT).catch(() => []),
+          blockchainAPIs.getBSCTransactions(wa, TRANSACTION_LIMIT).catch(() => []),
+        ])
+        allUserTransactions.push(...ethTxs, ...bnbTxs)
+        continue
+      }
+
       const [solTxs, ethTxs, bnbTxs] = await Promise.all([
-        blockchainAPIs.getSolanaTransactions(walletAddress, TRANSACTION_LIMIT).catch(() => []),
-        blockchainAPIs.getEthereumTransactions(walletAddress, TRANSACTION_LIMIT).catch(() => []),
-        blockchainAPIs.getBSCTransactions(walletAddress, TRANSACTION_LIMIT).catch(() => [])
+        blockchainAPIs.getSolanaTransactions(wa, TRANSACTION_LIMIT).catch(() => []),
+        blockchainAPIs.getEthereumTransactions(wa, TRANSACTION_LIMIT).catch(() => []),
+        blockchainAPIs.getBSCTransactions(wa, TRANSACTION_LIMIT).catch(() => []),
       ])
-      allUserTransactions = [...solTxs, ...ethTxs, ...bnbTxs]
+      allUserTransactions.push(...solTxs, ...ethTxs, ...bnbTxs)
     }
     
     // Filter transactions where user sent TO tax wallets
+    const walletSet = new Set(wallets.map((w) => w.walletAddress.toLowerCase()))
+
     const userTransactions = allUserTransactions.filter(tx => {
-      const isFromUser = tx.from.toLowerCase() === walletAddress.toLowerCase()
+      const isFromUser = walletSet.has(String(tx.from || '').toLowerCase())
       const isToTaxWallet = tx.isTaxWallet
       return isFromUser && isToTaxWallet
     })
 
-    console.log(`Found ${userTransactions.length} transactions from user ${walletAddress} to tax wallets`)
+    console.log(`Found ${userTransactions.length} transactions from user wallets to tax wallets`)
     console.log(`Total transactions checked: ${allUserTransactions.length}`)
     
     // Debug: Show sample of all transactions to see what we're getting
@@ -278,10 +301,10 @@ export async function POST(request: NextRequest) {
       console.log('No transactions found in user wallet, checking tax wallet transactions...')
       const { transactions: taxWalletTxs } = await blockchainService.getAllTaxWalletTransactions('all')
       
-      const taxWalletUserTxs = taxWalletTxs.filter(tx => 
-      tx.from.toLowerCase() === walletAddress.toLowerCase() && 
-      tx.isTaxWallet
-    )
+      const taxWalletUserTxs = taxWalletTxs.filter(tx =>
+        walletSet.has(String(tx.from || '').toLowerCase()) &&
+        tx.isTaxWallet
+      )
 
       if (taxWalletUserTxs.length > 0) {
         console.log(`Found ${taxWalletUserTxs.length} transactions from tax wallet check`)
@@ -343,7 +366,7 @@ export async function POST(request: NextRequest) {
         // Get gas fees from stored transactions
         const userTxRecords = await prisma.transaction.findMany({
           where: {
-            userWallet: walletAddress.toLowerCase(),
+            userWallet: primaryWallet.toLowerCase(),
             isTaxWallet: true,
           },
           select: { gasFee: true }
@@ -364,16 +387,16 @@ export async function POST(request: NextRequest) {
     const totalCashbackAmount = isEligible ? totalGasFeesPaid * CASHBACK_RATE : 0
     
     // Cashback is ALWAYS given if conditions are met
-    // Split 1% cashback 50/50 if referrer exists: 0.5% to user, 0.5% to ambassador
+    // Split 1% cashback 70/30 if referrer exists: 0.7% to user, 0.3% to ambassador
     // If no referrer: user gets full 1%
     let refereeAmount = totalCashbackAmount // Full 1% if no referrer
-    let referrerAmount = 0 // 0.5% of gas fees (50% of 1%) if referrer exists
+    let referrerAmount = 0 // 0.3% of gas fees (30% of 1%) if referrer exists
     
     if (isEligible && referrerWallet) {
-      // Split 50/50: 0.5% to user, 0.5% to ambassador
-      refereeAmount = totalCashbackAmount * 0.5 // 0.5% of gas fees to user
-      referrerAmount = totalCashbackAmount * 0.5 // 0.5% of gas fees to ambassador
-      console.log(`💰 Cashback split: $${refereeAmount.toFixed(2)} (0.5%) to user, $${referrerAmount.toFixed(2)} (0.5%) to ambassador ${referrerWallet}`)
+      // Split 70/30: 0.7% to user, 0.3% to ambassador
+      refereeAmount = totalCashbackAmount * 0.7 // 0.7% of gas fees to user
+      referrerAmount = totalCashbackAmount * 0.3 // 0.3% of gas fees to ambassador
+      console.log(`💰 Cashback split: $${refereeAmount.toFixed(2)} (0.7%) to user, $${referrerAmount.toFixed(2)} (0.3%) to ambassador ${referrerWallet}`)
     } else if (isEligible) {
       // No referrer - user gets full 1%
       console.log(`💰 Cashback: $${refereeAmount.toFixed(2)} (1% of gas fees) to user`)
@@ -393,7 +416,7 @@ export async function POST(request: NextRequest) {
     if (process.env.DATABASE_URL) {
       try {
         const existingUser = await prisma.user.findUnique({
-          where: { walletAddress },
+          where: { walletAddress: primaryWallet },
           select: { accessCode: true }
         })
         userAccessCode = existingUser?.accessCode || null
@@ -403,7 +426,7 @@ export async function POST(request: NextRequest) {
     }
 
     const eligibilityResult = {
-      walletAddress,
+      walletAddress: primaryWallet,
       isEligible,
       totalAmountSent: Math.round(totalAmountSent * 100) / 100, // Round to 2 decimal places
       airdropAmount: Math.round(totalCashbackAmount * 100) / 100,
@@ -422,7 +445,7 @@ export async function POST(request: NextRequest) {
       try {
         // Get or create user (mark as Ape It Wallet)
         const user = await prisma.user.upsert({
-          where: { walletAddress },
+          where: { walletAddress: primaryWallet },
           update: {
             totalVolume: totalAmountSent,
             cashbackEligible: isEligible ? totalAmountSent : 0,
@@ -432,7 +455,7 @@ export async function POST(request: NextRequest) {
             lastActivity: new Date(),
           },
           create: {
-            walletAddress,
+            walletAddress: primaryWallet,
             chain: userTransactions[0]?.chain || 'ETH',
             totalVolume: totalAmountSent,
             cashbackEligible: isEligible ? totalAmountSent : 0,
@@ -461,7 +484,7 @@ export async function POST(request: NextRequest) {
 
         // Update eligibility result with user's access code (refresh from DB)
         const updatedUser = await prisma.user.findUnique({
-          where: { walletAddress },
+          where: { walletAddress: primaryWallet },
           select: { accessCode: true }
         })
         if (updatedUser?.accessCode) {
@@ -487,7 +510,7 @@ export async function POST(request: NextRequest) {
                   isTaxWallet: true,
                 },
                 create: {
-                  userWallet: walletAddress.toLowerCase(),
+                  userWallet: String(tx.from || primaryWallet).toLowerCase(),
                   amount: tx.amount,
                   gasFee: tx.gasFee || 0,
                   chain: tx.chain,
@@ -508,7 +531,7 @@ export async function POST(request: NextRequest) {
         const cashback = await prisma.cashback.create({
           data: {
             userId: user.id,
-            userWallet: walletAddress,
+            userWallet: primaryWallet,
             amount: totalCashbackAmount,
             status: 'PENDING',
           },
@@ -531,7 +554,7 @@ export async function POST(request: NextRequest) {
             data: {
               cashbackId: cashback.id,
               refereeId: user.id,
-              refereeWallet: walletAddress,
+              refereeWallet: primaryWallet,
               refereeAmount: refereeAmount,
               referrerId: referrerUser.id,
               referrerWallet: referrerWallet,
@@ -548,7 +571,7 @@ export async function POST(request: NextRequest) {
             data: {
               cashbackId: cashback.id,
               refereeId: user.id,
-              refereeWallet: walletAddress,
+              refereeWallet: primaryWallet,
               refereeAmount: totalCashbackAmount,
               totalCashback: totalCashbackAmount,
               month: now.getMonth() + 1,
@@ -557,7 +580,7 @@ export async function POST(request: NextRequest) {
           })
         }
 
-        console.log(`✅ ELIGIBLE USER STORED: ${walletAddress} - $${totalAmountSent} sent, $${totalCashbackAmount} cashback (Referee: $${refereeAmount}, Referrer: $${referrerAmount})`)
+        console.log(`✅ ELIGIBLE USER STORED: ${primaryWallet} - $${totalAmountSent} sent, $${totalCashbackAmount} cashback (Referee: $${refereeAmount}, Referrer: $${referrerAmount})`)
       } catch (error) {
         console.error('Error storing eligible user in database:', error)
         // Fallback to in-memory storage
@@ -567,7 +590,7 @@ export async function POST(request: NextRequest) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              walletAddress,
+              walletAddress: primaryWallet,
               totalAmountSent,
               cashbackAmount: totalCashbackAmount,
               transactionCount: userTransactions.length,
@@ -580,14 +603,14 @@ export async function POST(request: NextRequest) {
       }
     } else if (isEligible) {
       // No database, use in-memory storage
-      console.log(`✅ ELIGIBLE USER: ${walletAddress} - $${totalAmountSent} sent, $${totalCashbackAmount} cashback`)
+      console.log(`✅ ELIGIBLE USER: ${primaryWallet} - $${totalAmountSent} sent, $${totalCashbackAmount} cashback`)
       try {
         const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || process.env.VERCEL_URL || 'http://localhost:3000'
         await fetch(`${baseUrl}/api/eligible-users`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            walletAddress,
+            walletAddress: primaryWallet,
             totalAmountSent,
             cashbackAmount: totalCashbackAmount,
             transactionCount: userTransactions.length,
@@ -598,7 +621,7 @@ export async function POST(request: NextRequest) {
         console.error('Error storing eligible user:', error)
       }
     } else {
-      console.log(`❌ NOT ELIGIBLE: ${walletAddress} - $${totalAmountSent} sent (need $${ELIGIBILITY_THRESHOLD.toLocaleString()}+)`)
+      console.log(`❌ NOT ELIGIBLE: ${primaryWallet} - $${totalAmountSent} sent (need $${ELIGIBILITY_THRESHOLD.toLocaleString()}+)`)
     }
 
     return NextResponse.json(eligibilityResult)

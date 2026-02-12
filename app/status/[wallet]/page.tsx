@@ -44,6 +44,7 @@ export default function EligibilityStatusPage() {
   const searchParams = useSearchParams()
   const walletAddress = params.wallet as string
   const accessCode = searchParams?.get('accessCode') || undefined
+  const walletsParam = searchParams?.get('wallets') || undefined
   
   const [status, setStatus] = useState<EligibilityStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -73,7 +74,7 @@ export default function EligibilityStatusPage() {
       const response = await fetch('/api/eligibility', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, accessCode }),
+        body: JSON.stringify({ walletAddress, accessCode, wallets: walletsParam ? JSON.parse(decodeURIComponent(walletsParam)) : undefined }),
       })
       
       clearInterval(progressInterval)

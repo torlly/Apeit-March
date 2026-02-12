@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
 
     // Process ALL transactions to calculate cashback splits
     // This ensures we include all trading activity, not just users who checked eligibility
-    // Cashback is 1% of gas fees paid to tax wallets, split 50/50 (0.5% each)
+    // Cashback is 1% of gas fees paid to tax wallets, split 70/30 (user/ambassador) when referred
     const CASHBACK_RATE = 0.01 // 1% of gas fees
     const ELIGIBILITY_THRESHOLD = 25000 // $25,000 minimum trading volume // $25,000 minimum trading volume
     
@@ -120,9 +120,9 @@ export async function GET(request: NextRequest) {
         }
 
         if (referredBy) {
-          // User has a referrer - split 50/50
-          const refereeAmount = userCashback * 0.5
-          const referrerAmount = userCashback * 0.5
+          // User has a referrer - split 70/30
+          const refereeAmount = userCashback * 0.7
+          const referrerAmount = userCashback * 0.3
           
           totalRefereeAmount += refereeAmount
           totalReferrerAmount += referrerAmount

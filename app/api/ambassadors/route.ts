@@ -22,6 +22,20 @@ export async function GET(request: NextRequest) {
             }
           })
 
+          const referredWallets = referredUsers.map((u) => u.walletAddress.toLowerCase())
+          const totalTaxWalletTxCount = await (async () => {
+            if (referredWallets.length === 0) return 0
+            const grouped = await prisma.transaction.groupBy({
+              by: ['userWallet'],
+              where: {
+                isTaxWallet: true,
+                userWallet: { in: referredWallets },
+              },
+              _count: { _all: true },
+            })
+            return grouped.reduce((sum, g) => sum + (g._count?._all || 0), 0)
+          })()
+
           const totalReferrals = referredUsers.length
           const eligibleReferrals = referredUsers.filter(
             u => Number(u.cashbackEligible) >= 25000
@@ -67,7 +81,8 @@ export async function GET(request: NextRequest) {
               totalReferrals,
               eligibleReferrals,
               totalVolume,
-              totalEarnings
+              totalEarnings,
+              totalTaxWalletTxCount
             }
           }
         } catch (err) {

@@ -19,7 +19,9 @@ interface EligibilityResult {
 export default function CashbackHome() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const [walletAddress, setWalletAddress] = useState('')
+  const [wallets, setWallets] = useState<Array<{ chain: 'ETH' | 'BNB' | 'SOL'; walletAddress: string }>>([
+    { chain: 'ETH', walletAddress: '' },
+  ])
   const [accessCode, setAccessCode] = useState('')
   const [isChecking, setIsChecking] = useState(false)
   const [walletError, setWalletError] = useState('')
@@ -27,6 +29,8 @@ export default function CashbackHome() {
   const [referralCodeError, setReferralCodeError] = useState('')
   const [isValidatingReferralCode, setIsValidatingReferralCode] = useState(false)
   const [isReferralCodeValid, setIsReferralCodeValid] = useState(false)
+
+  const primaryWallet = wallets.map((w) => w.walletAddress.trim()).find((w) => w.length > 0) || ''
 
   // Validate referral code when user enters it
   const validateReferralCode = async (code: string) => {
@@ -46,7 +50,7 @@ export default function CashbackHome() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           code: code.trim(),
-          walletAddress: walletAddress.trim() // Pass wallet address to check for existing referral
+          walletAddress: primaryWallet.trim() // Pass wallet address to check for existing referral
         }),
       })
 
@@ -123,7 +127,7 @@ export default function CashbackHome() {
     }
 
   const handleCheckEligibility = async () => {
-    if (!walletAddress.trim()) return
+    if (!primaryWallet.trim()) return
     
     // Only block if there's a format error, not if they just haven't traded yet
     if (walletError && walletError.includes('Invalid wallet address format')) {
@@ -149,7 +153,16 @@ export default function CashbackHome() {
     setIsChecking(true)
     
     // Build URL with required referral code
-    const url = `/status/${encodeURIComponent(walletAddress)}?accessCode=${encodeURIComponent(accessCode.trim())}`
+    const walletQuery = encodeURIComponent(
+      JSON.stringify(
+        wallets
+          .map((w) => ({ chain: w.chain, walletAddress: w.walletAddress.trim() }))
+          .filter((w) => w.walletAddress.length > 0)
+          .slice(0, 3)
+      )
+    )
+
+    const url = `/status/${encodeURIComponent(primaryWallet)}?accessCode=${encodeURIComponent(accessCode.trim())}&wallets=${walletQuery}`
     
     router.push(url)
   }
@@ -209,34 +222,78 @@ export default function CashbackHome() {
           <div className="max-w-md mx-auto">
             <div className="mb-4 lg:mb-6">
               <label className="block text-sm font-medium text-gray-300 mb-2">
-                Ape It Wallet Address *
+                Ape It Wallet Addresses (ETH/BNB/SOL) *
               </label>
-              <input
-                type="text"
-                value={walletAddress}
-                onChange={(e) => {
-                  setWalletAddress(e.target.value)
-                  // Validate on change (debounced)
-                  const timeoutId = setTimeout(() => {
-                    validateWallet(e.target.value)
-                  }, 500)
-                  return () => clearTimeout(timeoutId)
-                }}
-                onBlur={() => validateWallet(walletAddress)}
-                placeholder="Enter your Ape It Wallet address"
-                className={`w-full px-4 py-3 bg-primary-700 border ${
-                  walletError ? 'border-red-500' : 'border-primary-600'
-                } rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent text-sm`}
-                disabled={isValidatingWallet}
-              />
+              <div className="space-y-2">
+                {wallets.map((w, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <select
+                      value={w.chain}
+                      onChange={(e) => {
+                        const chain = e.target.value as 'ETH' | 'BNB' | 'SOL'
+                        setWallets((prev) => prev.map((x, i) => (i === idx ? { ...x, chain } : x)))
+                      }}
+                      className="px-2 py-3 bg-primary-700 border border-primary-600 rounded-lg text-white text-sm"
+                      disabled={isValidatingWallet}
+                    >
+                      <option value="ETH">ETH</option>
+                      <option value="BNB">BNB</option>
+                      <option value="SOL">SOL</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={w.walletAddress}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setWallets((prev) => prev.map((x, i) => (i === idx ? { ...x, walletAddress: v } : x)))
+
+                        if (idx === 0) {
+                          const timeoutId = setTimeout(() => {
+                            validateWallet(v)
+                          }, 500)
+                          return () => clearTimeout(timeoutId)
+                        }
+                      }}
+                      onBlur={() => {
+                        if (idx === 0) validateWallet(wallets[0]?.walletAddress || '')
+                      }}
+                      placeholder={idx === 0 ? 'Primary wallet address' : 'Additional wallet address'}
+                      className={`flex-1 px-4 py-3 bg-primary-700 border ${
+                        walletError ? 'border-red-500' : 'border-primary-600'
+                      } rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent text-sm`}
+                      disabled={isValidatingWallet}
+                    />
+                    <button
+                      type="button"
+                      className="px-3 py-3 rounded-lg border border-primary-600 text-gray-300 disabled:opacity-50"
+                      onClick={() => setWallets((prev) => prev.filter((_, i) => i !== idx))}
+                      disabled={wallets.length === 1}
+                      aria-label="Remove wallet"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWallets((prev) => (prev.length >= 3 ? prev : [...prev, { chain: 'ETH', walletAddress: '' }]))
+                  }
+                  className="w-full bg-primary-700 hover:bg-primary-600 disabled:bg-gray-600 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium"
+                  disabled={wallets.length >= 3}
+                >
+                  Add another wallet
+                </button>
+              </div>
               {isValidatingWallet && (
                 <p className="text-xs text-blue-400 mt-1">Validating wallet address...</p>
               )}
               {walletError && (
                 <p className="text-xs text-red-400 mt-1">{walletError}</p>
               )}
-              {!walletError && walletAddress && !isValidatingWallet && (
-                <p className="text-xs text-green-400 mt-1">✓ Valid Ape It Wallet address</p>
+              {!walletError && primaryWallet && !isValidatingWallet && (
+                <p className="text-xs text-green-400 mt-1">✓ Primary wallet address looks valid</p>
               )}
             </div>
 
@@ -302,7 +359,7 @@ export default function CashbackHome() {
             <button
               onClick={handleCheckEligibility}
               disabled={
-                !walletAddress.trim() || 
+                !primaryWallet.trim() || 
                 !accessCode.trim() || 
                 isChecking || 
                 !!walletError || 

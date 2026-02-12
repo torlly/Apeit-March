@@ -111,10 +111,10 @@ model CashbackSplit {
   cashbackId     String   @unique
   refereeId      String // User who made the transaction
   refereeWallet  String
-  refereeAmount  Decimal // 50% of cashback
+  refereeAmount  Decimal // 70% of cashback
   referrerId     String? // User who referred (if exists)
   referrerWallet String?
-  referrerAmount Decimal  @default(0) // 50% of cashback (if referrer exists)
+  referrerAmount Decimal  @default(0) // 30% of cashback (if referrer exists)
   totalCashback  Decimal // Total cashback before split
   transactionId  String? // Related transaction
   month          Int // Month (1-12)
@@ -137,8 +137,8 @@ model MonthlyReport {
   totalVolume         Decimal   @default(0) // Total transaction volume
   totalGasFees        Decimal   @default(0) // Total gas fees collected
   totalCashback       Decimal   @default(0) // Total cashback owed
-  totalRefereeAmount  Decimal   @default(0) // Total for referees (50%)
-  totalReferrerAmount Decimal   @default(0) // Total for referrers (50%)
+  totalRefereeAmount  Decimal   @default(0) // Total for referees (70%)
+  totalReferrerAmount Decimal   @default(0) // Total for referrers (30%)
   transactionCount    Int       @default(0)
   eligibleUsersCount  Int       @default(0)
   status              String    @default("PENDING") // PENDING, CALCULATED, PAID

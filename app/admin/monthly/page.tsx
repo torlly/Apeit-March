@@ -297,7 +297,7 @@ export default function MonthlyCalculationPage() {
               {/* Airdrop Split Breakdown */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-primary-800 rounded-xl p-6 border border-primary-700">
-                  <h3 className="text-lg font-semibold text-white mb-4">Referee Airdrop (50%)</h3>
+                  <h3 className="text-lg font-semibold text-white mb-4">Referee Airdrop (70%)</h3>
                   <p className="text-3xl font-bold text-green-400 mb-2">
                     {formatCurrency(report.totalRefereeAmount)}
                   </p>
@@ -307,7 +307,7 @@ export default function MonthlyCalculationPage() {
                 </div>
 
                 <div className="bg-primary-800 rounded-xl p-6 border border-primary-700">
-                  <h3 className="text-lg font-semibold text-white mb-4">Ambassador Airdrop (50%)</h3>
+                  <h3 className="text-lg font-semibold text-white mb-4">Ambassador Airdrop (30%)</h3>
                   <p className="text-3xl font-bold text-purple-400 mb-2">
                     {formatCurrency(report.totalReferrerAmount)}
                   </p>
@@ -315,7 +315,7 @@ export default function MonthlyCalculationPage() {
                     {airdropData?.referrers.length || 0} ambassador wallets
                   </p>
                   <p className="text-xs text-gray-500 mt-2">
-                    These are the ambassadors who referred eligible users. Each ambassador receives 50% of the airdrop from users they referred.
+                    These are the ambassadors who referred eligible users. Each ambassador receives 30% of the airdrop from users they referred.
                   </p>
                 </div>
               </div>
@@ -425,7 +425,7 @@ export default function MonthlyCalculationPage() {
                         Ambassadors ({airdropData.referrers.length})
                       </h3>
                       <p className="text-sm text-gray-400 mt-2">
-                        These ambassadors will receive 50% of the airdrop from users they referred.
+                        These ambassadors will receive 30% of the airdrop from users they referred.
                       </p>
                     </div>
                     <div className="max-h-96 overflow-y-auto">

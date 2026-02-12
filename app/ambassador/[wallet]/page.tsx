@@ -26,6 +26,7 @@ interface AmbassadorStats {
   eligibleReferrals: number
   totalVolume: number
   totalEarnings: number
+  totalTaxWalletTxCount: number
   referrals: Array<{
     id: string
     walletAddress: string
@@ -35,6 +36,7 @@ interface AmbassadorStats {
     isEligible: boolean
     createdAt: string
     totalEarnings: number
+    taxWalletTxCount?: number
   }>
 }
 
@@ -74,6 +76,7 @@ export default function AmbassadorDashboard() {
           eligibleReferrals: data.stats.eligibleReferrals,
           totalVolume: data.stats.totalVolume,
           totalEarnings: data.stats.totalEarnings,
+          totalTaxWalletTxCount: data.stats.totalTaxWalletTxCount || 0,
           referrals: data.referrals
         })
       } else {
@@ -94,6 +97,7 @@ export default function AmbassadorDashboard() {
             eligibleReferrals: 0,
             totalVolume: 0,
             totalEarnings: 0,
+            totalTaxWalletTxCount: 0,
             referrals: []
           })
         }
@@ -229,7 +233,7 @@ export default function AmbassadorDashboard() {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-4">
-              Share your referral link or referral code with others. When they use it and become eligible, you'll earn 50% of their airdrop!
+              Share your referral link or referral code with others. When they use it and become eligible, you'll earn 30% of their airdrop!
             </p>
           </div>
         )}
@@ -272,7 +276,7 @@ export default function AmbassadorDashboard() {
             <p className="text-3xl font-bold text-yellow-400">
               ${stats.totalEarnings.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </p>
-            <p className="text-xs text-gray-500 mt-2">50% of airdrop</p>
+            <p className="text-xs text-gray-500 mt-2">30% of airdrop</p>
           </div>
 
           <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
@@ -281,14 +285,9 @@ export default function AmbassadorDashboard() {
                 <UserPlus className="w-6 h-6 text-blue-400" />
               </div>
             </div>
-            <p className="text-gray-400 text-sm mb-1">Eligible Referrals</p>
-            <p className="text-3xl font-bold text-green-400">{stats.eligibleReferrals}</p>
-            <p className="text-xs text-gray-500 mt-2">
-              {stats.totalReferrals > 0 
-                ? `${((stats.eligibleReferrals / stats.totalReferrals) * 100).toFixed(1)}% conversion`
-                : 'No referrals yet'
-              }
-            </p>
+            <p className="text-gray-400 text-sm mb-1">Transactions</p>
+            <p className="text-3xl font-bold text-green-400">{stats.totalTaxWalletTxCount}</p>
+            <p className="text-xs text-gray-500 mt-2">Tax-wallet transactions</p>
           </div>
         </div>
 
@@ -348,6 +347,12 @@ export default function AmbassadorDashboard() {
                           <p className="text-gray-400 text-xs mb-1">Your Earnings</p>
                           <p className="text-yellow-400 font-semibold">
                             ${referral.totalEarnings.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-400 text-xs mb-1">Transactions</p>
+                          <p className="text-white font-semibold">
+                            {referral.taxWalletTxCount ?? 0}
                           </p>
                         </div>
                         <div>

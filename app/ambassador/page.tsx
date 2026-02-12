@@ -9,8 +9,14 @@ import { ArrowLeft, Wallet, Users, Search } from 'lucide-react'
 export default function AmbassadorAccessPage() {
   const router = useRouter()
   const [walletAddress, setWalletAddress] = useState('')
+  const [referralCode, setReferralCode] = useState('')
   const [error, setError] = useState('')
   const [isChecking, setIsChecking] = useState(false)
+  const [action, setAction] = useState<'access' | 'create'>('access')
+
+  const isValidWallet = (value: string) => {
+    return /^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(value.trim())
+  }
 
   const handleAccessDashboard = async () => {
     if (!walletAddress.trim()) {
@@ -19,7 +25,7 @@ export default function AmbassadorAccessPage() {
     }
 
     // Basic format validation
-    if (!/^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(walletAddress.trim())) {
+    if (!isValidWallet(walletAddress)) {
       setError('Invalid wallet address format')
       return
     }
@@ -39,11 +45,50 @@ export default function AmbassadorAccessPage() {
         // Redirect to ambassador dashboard
         router.push(`/ambassador/${encodeURIComponent(walletAddress.trim())}`)
       } else {
-        setError('This wallet address is not registered as an ambassador. Please contact admin if you believe this is an error.')
+        setError('This wallet address is not registered as an ambassador yet.')
       }
     } catch (err: any) {
       setError('Failed to verify ambassador status. Please try again.')
       console.error('Error checking ambassador status:', err)
+    } finally {
+      setIsChecking(false)
+    }
+  }
+
+  const handleCreateReferralLink = async () => {
+    if (!walletAddress.trim()) {
+      setError('Please enter your wallet address')
+      return
+    }
+
+    if (!isValidWallet(walletAddress)) {
+      setError('Invalid wallet address format')
+      return
+    }
+
+    setIsChecking(true)
+    setError('')
+
+    try {
+      const response = await fetch('/api/ambassadors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: walletAddress.trim(),
+          accessCode: referralCode.trim() || undefined,
+        }),
+      })
+      const data = await response.json()
+
+      if (!response.ok || !data?.success) {
+        setError(data?.error || 'Failed to create referral link. Please try again.')
+        return
+      }
+
+      router.push(`/ambassador/${encodeURIComponent(walletAddress.trim())}`)
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create referral link. Please try again.')
+      console.error('Error creating ambassador:', err)
     } finally {
       setIsChecking(false)
     }
@@ -79,6 +124,33 @@ export default function AmbassadorAccessPage() {
         <div className="max-w-md w-full">
           <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-8 border border-primary-700">
             <div className="text-center mb-8">
+              <p className="text-sm text-gray-300 mb-4">
+                If you are not an affiliate ambassador yet, please click below to create your referral link.
+              </p>
+              <div className="flex items-center justify-center gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setAction('access')}
+                  className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                    action === 'access'
+                      ? 'bg-purple-600 text-white border-purple-500'
+                      : 'bg-transparent text-gray-300 border-primary-700 hover:text-white'
+                  }`}
+                >
+                  Access Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAction('create')}
+                  className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                    action === 'create'
+                      ? 'bg-purple-600 text-white border-purple-500'
+                      : 'bg-transparent text-gray-300 border-primary-700 hover:text-white'
+                  }`}
+                >
+                  Create Referral Link
+                </button>
+              </div>
               <div className="w-16 h-16 bg-purple-600/20 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Users className="w-8 h-8 text-purple-400" />
               </div>
@@ -104,7 +176,11 @@ export default function AmbassadorAccessPage() {
                     }}
                     onKeyPress={(e) => {
                       if (e.key === 'Enter') {
-                        handleAccessDashboard()
+                        if (action === 'create') {
+                          handleCreateReferralLink()
+                        } else {
+                          handleAccessDashboard()
+                        }
                       }
                     }}
                     placeholder="Enter your wallet address"
@@ -113,6 +189,27 @@ export default function AmbassadorAccessPage() {
                 </div>
               </div>
 
+              {action === 'create' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                    Referral Code (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={referralCode}
+                    onChange={(e) => {
+                      setReferralCode(e.target.value)
+                      setError('')
+                    }}
+                    placeholder="e.g. APE123456"
+                    className="w-full px-4 py-3 bg-primary-700 border border-primary-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                  <p className="text-xs text-gray-500 mt-2">
+                    Leave blank to generate one automatically.
+                  </p>
+                </div>
+              )}
+
               {error && (
                 <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
                   {error}
@@ -120,7 +217,7 @@ export default function AmbassadorAccessPage() {
               )}
 
               <button
-                onClick={handleAccessDashboard}
+                onClick={action === 'create' ? handleCreateReferralLink : handleAccessDashboard}
                 disabled={isChecking}
                 className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white px-6 py-3 rounded-lg transition-colors font-medium flex items-center justify-center space-x-2"
               >
@@ -132,7 +229,7 @@ export default function AmbassadorAccessPage() {
                 ) : (
                   <>
                     <Search className="w-5 h-5" />
-                    <span>Access Dashboard</span>
+                    <span>{action === 'create' ? 'Create My Referral Link' : 'Access Dashboard'}</span>
                   </>
                 )}
               </button>
