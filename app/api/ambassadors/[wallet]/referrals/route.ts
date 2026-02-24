@@ -40,6 +40,27 @@ export async function GET(
       orderBy: { createdAt: 'desc' }
     })
 
+    const linkedWalletRows = await (async () => {
+      try {
+        const userIds = referredUsers.map((u) => u.id)
+        if (userIds.length === 0) return [] as any[]
+        return await prisma.$queryRaw<any[]>`
+          select "userId", "volumeUsd"
+          from public.linked_wallets
+          where "userId" = any(${userIds}::text[])
+        `
+      } catch {
+        return [] as any[]
+      }
+    })()
+
+    const volumeByUserId = linkedWalletRows.reduce((acc: Record<string, number>, row: any) => {
+      const userId = String(row.userId || '')
+      if (!userId) return acc
+      acc[userId] = (acc[userId] || 0) + Number(row.volumeUsd || 0)
+      return acc
+    }, {})
+
     const referredWallets = referredUsers.map((u) => u.walletAddress.toLowerCase())
     const txCountByWallet = new Map<string, number>()
 
@@ -93,13 +114,16 @@ export async function GET(
     const formattedUsers = referredUsers.map(user => {
       const totalEarnings = Number(user.cashbackAmount || 0)
 
+      const snapshotVolumeUsd = volumeByUserId[user.id]
+      const totalVolume = snapshotVolumeUsd != null ? Number(snapshotVolumeUsd) : Number(user.totalVolume)
+
       const taxWalletTxCount = txCountByWallet.get(user.walletAddress.toLowerCase()) || 0
 
       return {
         id: user.id,
         walletAddress: user.walletAddress,
         chain: user.chain,
-        totalVolume: Number(user.totalVolume),
+        totalVolume: Number(totalVolume || 0),
         cashbackEligible: Number(user.cashbackEligible),
         airdropAmount: Number(user.cashbackAmount),
         status: user.status,
@@ -116,7 +140,7 @@ export async function GET(
     const stats = {
       totalReferrals: referredUsers.length,
       eligibleReferrals: referredUsers.filter(u => Number(u.cashbackEligible) >= 1000).length,
-      totalVolume: referredUsers.reduce((sum, u) => sum + Number(u.totalVolume), 0),
+      totalVolume: formattedUsers.reduce((sum, u) => sum + Number(u.totalVolume || 0), 0),
       totalEarnings: formattedUsers.reduce((sum, u) => sum + u.totalEarnings, 0),
       totalTaxWalletTxCount: formattedUsers.reduce((sum, u) => sum + (u.taxWalletTxCount || 0), 0)
     }

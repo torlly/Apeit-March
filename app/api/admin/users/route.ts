@@ -143,6 +143,10 @@ export async function GET(request: NextRequest) {
       const linkedWallets = linkedWalletsByUserId[user.id] || []
       const canUseSnapshot = !txDateWhere && Array.isArray(linkedWallets) && linkedWallets.length > 0
 
+      const snapshotTradingVolumeUsd = Array.isArray(linkedWallets) && linkedWallets.length > 0
+        ? linkedWallets.reduce((sum: number, w: any) => sum + Number(w.volumeUsd || 0), 0)
+        : null
+
       const snapshotTaxTxCount = canUseSnapshot
         ? linkedWallets.reduce((sum: number, w: any) => sum + Number(w.taxTxCount || 0), 0)
         : null
@@ -163,9 +167,12 @@ export async function GET(request: NextRequest) {
 
       const taxVerified = effectiveTaxTxCount > 0
 
+      const effectiveTradingVolumeUsd = (snapshotTradingVolumeUsd ?? Number(user.totalVolume) ?? 0) || 0
+
       const lastTransactionIso = (() => {
-        if (!lastTransaction) return null
-        const d = new Date(lastTransaction)
+        const candidate = (user.lastActivity || lastTransaction) as any
+        if (!candidate) return null
+        const d = new Date(candidate)
         const t = d.getTime()
         if (Number.isNaN(t) || t <= 0) return null
         return d.toISOString()
@@ -175,8 +182,8 @@ export async function GET(request: NextRequest) {
         id: user.id,
         walletAddress: user.walletAddress,
         chain: effectiveChain,
-        totalTradingVolume: Number(user.totalVolume),
-        qualifiedTradingVolume: taxVerified ? Number(user.totalVolume) : 0,
+        totalTradingVolume: effectiveTradingVolumeUsd,
+        qualifiedTradingVolume: taxVerified ? effectiveTradingVolumeUsd : 0,
         taxWalletTransactions: effectiveTaxTxCount,
         taxWalletFees: Math.round(effectiveTaxFeesUsd * 100) / 100,
         taxVerified,

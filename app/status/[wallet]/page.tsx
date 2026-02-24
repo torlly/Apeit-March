@@ -477,7 +477,7 @@ export default function EligibilityStatusPage() {
                   <p className="text-blue-300 text-sm">
                     <strong>💡 Start Trading:</strong> You haven't made any transactions yet. 
                     Start trading using your Ape It Wallet to become eligible for airdrop rewards. 
-                    Once you reach $25,000 in trading volume, you'll be eligible for airdrop!
+                    Once you reach $1,000 in trading volume, you'll be eligible for airdrop!
                   </p>
                 </div>
               )}
@@ -547,7 +547,7 @@ export default function EligibilityStatusPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between">
                     <span className="text-gray-400">Minimum Volume:</span>
-                    <span className="text-white font-semibold">$25,000</span>
+                    <span className="text-white font-semibold">$1,000</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Minimum Transactions:</span>
