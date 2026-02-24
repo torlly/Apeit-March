@@ -2,13 +2,27 @@ export interface EligibleUser {
   id: string
   walletAddress: string
   totalTradingVolume: number
+  qualifiedTradingVolume?: number
   taxWalletTransactions: number
+  taxWalletFees?: number
+  taxVerified?: boolean
+  linkedWallets?: LinkedWalletBreakdown[]
   cashbackEligible: number
   cashbackAmount: number
   lastTransaction: string | null
   chain: 'SOL' | 'ETH' | 'BNB'
   status: 'active' | 'pending' | 'processed' | 'approved' | 'paid'
   joinDate: string
+}
+
+export interface LinkedWalletBreakdown {
+  walletAddress: string
+  chain: 'SOL' | 'ETH' | 'BNB'
+  swapCount: number
+  volumeUsd: number
+  taxTxCount: number
+  taxFeesUsd: number
+  lastComputedAt: string | null
 }
 
 export interface TaxWallet {

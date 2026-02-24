@@ -14,6 +14,15 @@ export interface BlockchainTransaction {
   isTaxWallet: boolean
 }
 
+export type WalletSwap = {
+  transactionHash: string
+  blockTimestamp: string
+  chain: 'ETH' | 'BNB' | 'SOL'
+  totalValueUsd: number
+  pairLabel?: string | null
+  exchangeName?: string | null
+}
+
 export interface WalletBalance {
   chain: string
   symbol: string
@@ -43,6 +52,92 @@ class BlockchainAPIs {
       console.error('Error fetching Solana balance:', error)
       return 0
     }
+
+  }
+
+  async getEvmSwaps(walletAddress: string, chain: 'eth' | 'bsc', limit: number = 50, maxSwaps: number = 500): Promise<WalletSwap[]> {
+    try {
+      const allRows: any[] = []
+      let cursor: string | null = null
+
+      while (allRows.length < maxSwaps) {
+        const url = `https://deep-index.moralis.io/api/v2.2/wallets/${walletAddress}/swaps?chain=${chain}&limit=${limit}&order=DESC${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+        const response = await axios.get(url, { headers: { 'X-API-Key': MORALIS_API_KEY, accept: 'application/json' } })
+
+        const rows: any[] = response.data?.result || []
+        allRows.push(...rows)
+
+        const nextCursor = ((response.data?.cursor ?? response.data?.pagination?.cursor) ?? null) as string | null
+        if (!nextCursor || nextCursor === '' || rows.length === 0) break
+        cursor = nextCursor
+      }
+
+      return allRows
+        .slice(0, maxSwaps)
+        .map((r: any) => {
+          const ts = r.blockTimestamp || r.block_timestamp
+          return {
+            transactionHash: r.transactionHash || r.transaction_hash,
+            blockTimestamp: ts ? new Date(ts).toISOString() : new Date().toISOString(),
+            chain: chain === 'bsc' ? 'BNB' : 'ETH',
+            totalValueUsd: Number(r.totalValueUsd || r.total_value_usd || 0),
+            pairLabel: r.pairLabel || r.pair_label || null,
+            exchangeName: r.exchangeName || r.exchange_name || null,
+          } satisfies WalletSwap
+        })
+        .filter((x: WalletSwap) => Boolean(x.transactionHash) && Number.isFinite(x.totalValueUsd))
+    } catch (err) {
+      console.error('Error fetching EVM swaps (Moralis):', err)
+      return []
+    }
+  }
+
+  async getSolanaSwaps(walletAddress: string, limit: number = 50, maxSwaps: number = 500): Promise<WalletSwap[]> {
+    try {
+      const allRows: any[] = []
+      let cursor: string | null = null
+
+      while (allRows.length < maxSwaps) {
+        const url = `https://solana-gateway.moralis.io/account/mainnet/${walletAddress}/swaps?limit=${limit}&order=DESC&transactionTypes=buy%2Csell${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+        const response = await axios.get(url, { headers: { 'X-API-Key': MORALIS_API_KEY, accept: 'application/json' } })
+
+        const rows: any[] = response.data?.result || []
+        allRows.push(...rows)
+
+        const nextCursor = ((response.data?.cursor ?? response.data?.pagination?.cursor ?? response.data?.next_cursor) ?? null) as string | null
+        if (!nextCursor || nextCursor === '' || rows.length === 0) break
+        cursor = nextCursor
+      }
+
+      return allRows
+        .slice(0, maxSwaps)
+        .map((r: any) => {
+          const ts = r.blockTimestamp || r.block_timestamp
+          return {
+            transactionHash: r.transactionHash || r.transaction_hash,
+            blockTimestamp: ts ? new Date(ts).toISOString() : new Date().toISOString(),
+            chain: 'SOL',
+            totalValueUsd: Number(r.totalValueUsd || r.total_value_usd || 0),
+            pairLabel: r.pairLabel || r.pair_label || null,
+            exchangeName: r.exchangeName || r.exchange_name || null,
+          } satisfies WalletSwap
+        })
+        .filter((x: WalletSwap) => Boolean(x.transactionHash) && Number.isFinite(x.totalValueUsd))
+    } catch (err) {
+      console.error('Error fetching Solana swaps (Moralis):', err)
+      return []
+    }
+  }
+
+  async getWalletSwapVolumeUsd(walletAddress: string, chain: 'SOL' | 'ETH' | 'BNB', limit: number = 50, maxSwaps: number = 500): Promise<{ swaps: WalletSwap[]; totalVolumeUsd: number }> {
+    const swaps = await (async () => {
+      if (chain === 'SOL') return await this.getSolanaSwaps(walletAddress, limit, maxSwaps)
+      if (chain === 'BNB') return await this.getEvmSwaps(walletAddress, 'bsc', limit, maxSwaps)
+      return await this.getEvmSwaps(walletAddress, 'eth', limit, maxSwaps)
+    })()
+
+    const totalVolumeUsd = swaps.reduce((sum, s) => sum + Number(s.totalValueUsd || 0), 0)
+    return { swaps, totalVolumeUsd }
   }
 
   // Ethereum native balance using Moralis Web3 Data API
@@ -185,7 +280,7 @@ class BlockchainAPIs {
             try {
               const pre = tx.meta?.preBalances || []
               const post = tx.meta?.postBalances || []
-              const idx = accountKeys.findIndex((k: string) => k?.toLowerCase() === walletAddress.toLowerCase())
+              const idx = accountKeys.findIndex((k: string) => k === walletAddress)
               if (idx >= 0 && pre[idx] != null && post[idx] != null) {
                   amountSol = Math.abs((pre[idx] - post[idx]) / 1_000_000_000) // Use absolute value
               }
@@ -214,11 +309,11 @@ class BlockchainAPIs {
               // Method 2: Check account keys directly (if tax wallet is in the transaction)
               if (!isToTaxWallet && taxWalletSOL) {
                 for (const key of accountKeys) {
-                  if (key && key.toLowerCase() === taxWalletSOL.toLowerCase()) {
+                  if (key && key === taxWalletSOL) {
                     // Tax wallet is involved in this transaction
                     // Check if wallet sent to tax wallet by looking at balance changes
-                    const walletIdx = accountKeys.findIndex((k: string) => k?.toLowerCase() === walletAddress.toLowerCase())
-                    const taxWalletIdx = accountKeys.findIndex((k: string) => k?.toLowerCase() === taxWalletSOL.toLowerCase())
+                    const walletIdx = accountKeys.findIndex((k: string) => k === walletAddress)
+                    const taxWalletIdx = accountKeys.findIndex((k: string) => k === taxWalletSOL)
                     
                     if (walletIdx >= 0 && taxWalletIdx >= 0 && walletIdx !== taxWalletIdx) {
                       const pre = tx.meta?.preBalances || []

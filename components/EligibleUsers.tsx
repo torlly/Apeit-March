@@ -11,6 +11,8 @@ export default function EligibleUsers() {
   const [selectedUser, setSelectedUser] = useState<EligibleUser | null>(null)
   const [filter, setFilter] = useState<'all' | 'active' | 'pending' | 'processed'>('all')
   const [loading, setLoading] = useState(true)
+  const [fromDate, setFromDate] = useState<string>('')
+  const [toDate, setToDate] = useState<string>('')
 
   // Real-time data
   const { data: realtimeData, isConnected, error } = useRealtime({ enabled: true })
@@ -29,7 +31,12 @@ export default function EligibleUsers() {
   const fetchUsers = async () => {
     try {
       setLoading(true)
-      const response = await fetch('/api/admin/users')
+      const params = new URLSearchParams()
+      if (filter && filter !== 'all') params.set('status', filter)
+      if (fromDate) params.set('from', fromDate)
+      if (toDate) params.set('to', toDate)
+      const qs = params.toString()
+      const response = await fetch(`/api/admin/users${qs ? `?${qs}` : ''}`)
       const data = await response.json()
       
       if (response.ok) {
@@ -58,23 +65,19 @@ export default function EligibleUsers() {
 
   useEffect(() => {
     fetchUsers()
-  }, [])
+  }, [filter, fromDate, toDate])
 
   // Update user status
   const updateUserStatus = async (userId: string, newStatus: string) => {
     try {
-      const response = await fetch('/api/eligible-users', {
-        method: 'PUT',
+      const response = await fetch('/api/admin/users/status', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, status: newStatus })
+        body: JSON.stringify({ userId, status: newStatus }),
       })
       
       if (response.ok) {
-        // Update local state
-        setUsers(users.map(user => 
-          user.id === userId ? { ...user, status: newStatus as any } : user
-        ))
-        console.log(`Updated user ${userId} status to ${newStatus}`)
+        await fetchUsers()
       }
     } catch (error) {
       console.error('Error updating user status:', error)
@@ -169,20 +172,52 @@ export default function EligibleUsers() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 lg:gap-4">
-        {(['all', 'active', 'pending', 'processed'] as const).map((status) => (
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2 lg:gap-4">
+          {(['all', 'active', 'pending', 'processed'] as const).map((status) => (
+            <button
+              key={status}
+              onClick={() => setFilter(status)}
+              className={`px-3 lg:px-4 py-2 rounded-lg font-medium transition-colors text-sm ${
+                filter === status
+                  ? 'bg-purple-600 text-white'
+                  : 'bg-primary-700 text-gray-300 hover:bg-primary-600'
+              }`}
+            >
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">From</label>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="bg-primary-700 text-white rounded-lg px-3 py-2 text-sm border border-primary-600"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">To</label>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="bg-primary-700 text-white rounded-lg px-3 py-2 text-sm border border-primary-600"
+            />
+          </div>
           <button
-            key={status}
-            onClick={() => setFilter(status)}
-            className={`px-3 lg:px-4 py-2 rounded-lg font-medium transition-colors text-sm ${
-              filter === status
-                ? 'bg-purple-600 text-white'
-                : 'bg-primary-700 text-gray-300 hover:bg-primary-600'
-            }`}
+            onClick={() => {
+              setFromDate('')
+              setToDate('')
+            }}
+            className="px-3 py-2 rounded-lg font-medium transition-colors text-sm bg-primary-700 text-gray-300 hover:bg-primary-600"
           >
-            {status.charAt(0).toUpperCase() + status.slice(1)}
+            Reset dates
           </button>
-        ))}
+        </div>
       </div>
 
       {/* Users Table */}
@@ -196,6 +231,9 @@ export default function EligibleUsers() {
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
                   Trading Volume
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                  Fees Paid (Tax Wallet)
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
                   Tax Wallet Transactions
@@ -217,7 +255,7 @@ export default function EligibleUsers() {
             <tbody className="divide-y divide-primary-700">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center">
+                  <td colSpan={8} className="px-6 py-8 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mb-4"></div>
                       <p className="text-gray-400">Loading users...</p>
@@ -226,7 +264,7 @@ export default function EligibleUsers() {
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center">
+                  <td colSpan={8} className="px-6 py-8 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <Users className="w-12 h-12 text-gray-600 mb-4" />
                       <p className="text-gray-400">No users found</p>
@@ -251,8 +289,14 @@ export default function EligibleUsers() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm text-white">
-                      {formatCurrency(user.totalTradingVolume)}
+                      {formatCurrency(user.qualifiedTradingVolume ?? user.totalTradingVolume)}
                     </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm font-semibold text-yellow-400">
+                      {formatCurrency(user.taxWalletFees || 0)}
+                    </div>
+                    <div className="text-xs text-gray-400">fees to tax wallet</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-semibold text-blue-400">
@@ -285,7 +329,8 @@ export default function EligibleUsers() {
                     {user.status === 'pending' && (
                       <button 
                         onClick={() => updateUserStatus(user.id, 'approved')}
-                        className="text-green-400 hover:text-green-300 mr-2"
+                        className={`mr-2 ${user.taxVerified ? 'text-green-400 hover:text-green-300' : 'text-gray-500 cursor-not-allowed'}`}
+                        disabled={!user.taxVerified}
                       >
                         Approve
                       </button>
@@ -293,7 +338,8 @@ export default function EligibleUsers() {
                     {user.status === 'approved' && (
                       <button 
                         onClick={() => updateUserStatus(user.id, 'paid')}
-                        className="text-blue-400 hover:text-blue-300"
+                        className={`${user.taxVerified ? 'text-blue-400 hover:text-blue-300' : 'text-gray-500 cursor-not-allowed'}`}
+                        disabled={!user.taxVerified}
                       >
                         Mark as Paid
                       </button>
@@ -337,6 +383,49 @@ export default function EligibleUsers() {
                   <p className="text-green-400 font-semibold">{formatCurrency(selectedUser.cashbackAmount)}</p>
                 </div>
               </div>
+
+              {Array.isArray(selectedUser.linkedWallets) && selectedUser.linkedWallets.length > 0 && (
+                <div>
+                  <label className="text-sm text-gray-400">Linked Wallets Breakdown</label>
+                  <div className="mt-2 space-y-2">
+                    {selectedUser.linkedWallets.map((w) => (
+                      <div key={w.walletAddress} className="bg-primary-900/30 border border-primary-700 rounded-lg p-3">
+                        <div className="text-xs text-gray-400 mb-1">{w.chain}</div>
+                        <div className="text-sm text-white font-mono break-all">{w.walletAddress}</div>
+                        <div className="grid grid-cols-2 gap-2 mt-2">
+                          <div>
+                            <div className="text-xs text-gray-400">Swap Volume</div>
+                            <div className="text-sm text-white">{formatCurrency(w.volumeUsd)}</div>
+                          </div>
+                          <div>
+                            <div className="text-xs text-gray-400">Tax Fees</div>
+                            <div className="text-sm text-yellow-400 font-semibold">{formatCurrency(w.taxFeesUsd)}</div>
+                          </div>
+                          <div>
+                            <div className="text-xs text-gray-400">Swap Count</div>
+                            <div className="text-sm text-white">{w.swapCount}</div>
+                          </div>
+                          <div>
+                            <div className="text-xs text-gray-400">Tax Tx Count</div>
+                            <div className="text-sm text-blue-400 font-semibold">{w.taxTxCount}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm text-gray-400">Tax Wallet Fees</label>
+                  <p className="text-yellow-400 font-semibold">{formatCurrency(selectedUser.taxWalletFees || 0)}</p>
+                </div>
+                <div>
+                  <label className="text-sm text-gray-400">Tax Verified</label>
+                  <p className={`font-semibold ${selectedUser.taxVerified ? 'text-green-400' : 'text-red-400'}`}>{selectedUser.taxVerified ? 'Yes' : 'No'}</p>
+                </div>
+              </div>
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -371,7 +460,8 @@ export default function EligibleUsers() {
                     updateUserStatus(selectedUser.id, 'approved')
                     setSelectedUser(null)
                   }}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 mr-2"
+                  className={`px-4 py-2 rounded-lg mr-2 ${selectedUser.taxVerified ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-gray-600 text-gray-300 cursor-not-allowed'}`}
+                  disabled={!selectedUser.taxVerified}
                 >
                   Approve
                 </button>
@@ -382,7 +472,8 @@ export default function EligibleUsers() {
                     updateUserStatus(selectedUser.id, 'paid')
                     setSelectedUser(null)
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  className={`px-4 py-2 rounded-lg ${selectedUser.taxVerified ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-600 text-gray-300 cursor-not-allowed'}`}
+                  disabled={!selectedUser.taxVerified}
                 >
                   Mark as Paid
                 </button>

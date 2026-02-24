@@ -184,15 +184,15 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    // If no validation method confirms it's an Ape It Wallet, still allow but mark as unverified
-    // They may not have traded yet, so we'll let them check eligibility
-    // The status page will show they need to trade first
-    return NextResponse.json({
-      isValid: true, // Allow them to proceed
-      isApeItWallet: false, // But mark as not verified yet
-      message: 'Wallet address format is valid. If you haven\'t traded yet, you may not be eligible for cashback. Please trade using Ape It Wallet to become eligible.',
-      needsTrading: true // Flag to show they need to trade
-    })
+    // STRICT MODE: If no validation method confirms it's an Ape It Wallet, reject.
+    return NextResponse.json(
+      {
+        isValid: false,
+        isApeItWallet: false,
+        error: 'This wallet is not recognized as an Ape It Wallet address.',
+      },
+      { status: 403 }
+    )
 
   } catch (error) {
     console.error('Error validating wallet:', error)

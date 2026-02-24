@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     // This ensures we include all trading activity, not just users who checked eligibility
     // Cashback is 1% of gas fees paid to tax wallets, split 70/30 (user/ambassador) when referred
     const CASHBACK_RATE = 0.01 // 1% of gas fees
-    const ELIGIBILITY_THRESHOLD = 25000 // $25,000 minimum trading volume // $25,000 minimum trading volume
+    const ELIGIBILITY_THRESHOLD = 1000 // $1,000 minimum trading volume
     
     // Group transactions by user wallet
     const transactionsByWallet = new Map<string, typeof transactions>()

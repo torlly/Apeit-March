@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
         try {
           const referrerWallet = code.ambassadorWallet.toLowerCase()
           const referredUsers = await prisma.user.findMany({
-            where: { referredBy: referrerWallet },
+            where: { referredBy: { equals: referrerWallet, mode: 'insensitive' } },
             include: {
               referrerSplits: {
                 where: { referrerWallet: referrerWallet },
@@ -25,20 +25,18 @@ export async function GET(request: NextRequest) {
           const referredWallets = referredUsers.map((u) => u.walletAddress.toLowerCase())
           const totalTaxWalletTxCount = await (async () => {
             if (referredWallets.length === 0) return 0
-            const grouped = await prisma.transaction.groupBy({
-              by: ['userWallet'],
-              where: {
-                isTaxWallet: true,
-                userWallet: { in: referredWallets },
-              },
-              _count: { _all: true },
-            })
-            return grouped.reduce((sum, g) => sum + (g._count?._all || 0), 0)
+            const rows = await prisma.$queryRaw<{ count: bigint | number }[]>`
+              SELECT COUNT(*)::bigint as count
+              FROM "transactions"
+              WHERE "isTaxWallet" = true
+                AND lower("userWallet") = ANY(${referredWallets})
+            `
+            return Number(rows?.[0]?.count || 0)
           })()
 
           const totalReferrals = referredUsers.length
           const eligibleReferrals = referredUsers.filter(
-            u => Number(u.cashbackEligible) >= 25000
+            u => Number(u.cashbackEligible) >= 1000
           ).length
           const totalVolume = referredUsers.reduce(
             (sum, u) => sum + Number(u.totalVolume), 0

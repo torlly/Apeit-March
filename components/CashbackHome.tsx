@@ -108,19 +108,25 @@ export default function CashbackHome() {
 
       const data = await response.json()
 
-      if (!data.isValid) {
-        setWalletError('Invalid wallet address format')
-      } else if (!data.isApeItWallet && data.needsTrading) {
-        // Wallet is valid but hasn't traded yet - show warning but allow
-        setWalletError('')
-        // We'll show a warning message instead of blocking
-      } else {
-        setWalletError('')
+      if (!response.ok) {
+        setWalletError(data?.error || 'Wallet validation failed')
+        return
       }
+
+      if (!data.isValid) {
+        setWalletError(data?.error || 'Invalid wallet address')
+        return
+      }
+
+      if (!data.isApeItWallet) {
+        setWalletError(data?.error || 'This wallet is not recognized as an Ape It Wallet address.')
+        return
+      }
+
+      setWalletError('')
     } catch (error) {
       console.error('Error validating wallet:', error)
-      // Don't block if validation fails - allow them to proceed to check eligibility
-      setWalletError('')
+      setWalletError('Wallet validation failed. Please try again.')
     } finally {
       setIsValidatingWallet(false)
     }
@@ -129,10 +135,7 @@ export default function CashbackHome() {
   const handleCheckEligibility = async () => {
     if (!primaryWallet.trim()) return
     
-    // Only block if there's a format error, not if they just haven't traded yet
-    if (walletError && walletError.includes('Invalid wallet address format')) {
-      return // Don't proceed if wallet format is invalid
-    }
+    if (walletError) return
     
     // Require referral code
     if (!accessCode.trim()) {

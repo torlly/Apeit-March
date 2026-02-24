@@ -13,6 +13,12 @@ export async function GET(
   try {
     const walletAddress = params.wallet
 
+    const walletKey = (() => {
+      const trimmed = String(walletAddress || '').trim()
+      if (trimmed.toLowerCase().startsWith('0x')) return trimmed.toLowerCase()
+      return trimmed
+    })()
+
     if (!walletAddress) {
       return NextResponse.json(
         { error: 'Wallet address is required' },
@@ -23,22 +29,13 @@ export async function GET(
     // Get all users referred by this ambassador
     const referredUsers = await prisma.user.findMany({
       where: {
-        referredBy: walletAddress.toLowerCase()
+        referredBy: { equals: walletKey, mode: 'insensitive' }
       },
       include: {
         cashbacks: {
           orderBy: { createdAt: 'desc' },
           take: 1
         },
-        referrerSplits: {
-          where: {
-            referrerWallet: walletAddress.toLowerCase()
-          },
-          select: {
-            referrerAmount: true,
-            createdAt: true
-          }
-        }
       },
       orderBy: { createdAt: 'desc' }
     })
@@ -65,7 +62,7 @@ export async function GET(
       const rows = (await prisma.$queryRaw`
         SELECT to_char(date_trunc('month', "createdAt"), 'YYYY-MM') as month, COUNT(*)::bigint as count
         FROM "users"
-        WHERE lower("referredBy") = ${walletAddress.toLowerCase()}
+        WHERE lower("referredBy") = ${walletKey.toLowerCase()}
         GROUP BY 1
         ORDER BY 1 ASC
       `) as MonthlyCountRow[]
@@ -94,10 +91,7 @@ export async function GET(
 
     // Format response with additional stats
     const formattedUsers = referredUsers.map(user => {
-      const totalEarnings = user.referrerSplits.reduce(
-        (sum, split) => sum + Number(split.referrerAmount),
-        0
-      )
+      const totalEarnings = Number(user.cashbackAmount || 0)
 
       const taxWalletTxCount = txCountByWallet.get(user.walletAddress.toLowerCase()) || 0
 
@@ -109,7 +103,7 @@ export async function GET(
         cashbackEligible: Number(user.cashbackEligible),
         airdropAmount: Number(user.cashbackAmount),
         status: user.status,
-        isEligible: Number(user.cashbackEligible) >= 25000,
+        isEligible: Number(user.cashbackEligible) >= 1000,
         createdAt: user.createdAt,
         lastActivity: user.lastActivity,
         totalEarnings: totalEarnings, // Total earnings for the ambassador from this user
@@ -121,7 +115,7 @@ export async function GET(
     // Calculate summary stats
     const stats = {
       totalReferrals: referredUsers.length,
-      eligibleReferrals: referredUsers.filter(u => Number(u.cashbackEligible) >= 25000).length,
+      eligibleReferrals: referredUsers.filter(u => Number(u.cashbackEligible) >= 1000).length,
       totalVolume: referredUsers.reduce((sum, u) => sum + Number(u.totalVolume), 0),
       totalEarnings: formattedUsers.reduce((sum, u) => sum + u.totalEarnings, 0),
       totalTaxWalletTxCount: formattedUsers.reduce((sum, u) => sum + (u.taxWalletTxCount || 0), 0)

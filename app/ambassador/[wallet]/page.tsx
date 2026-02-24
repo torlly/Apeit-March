@@ -233,7 +233,7 @@ export default function AmbassadorDashboard() {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-4">
-              Share your referral link or referral code with others. When they use it and become eligible, you'll earn 30% of their airdrop!
+              Share your referral link or referral code with others. When they use it and become eligible, you'll earn the same airdrop amount they receive.
             </p>
           </div>
         )}
@@ -276,7 +276,7 @@ export default function AmbassadorDashboard() {
             <p className="text-3xl font-bold text-yellow-400">
               ${stats.totalEarnings.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </p>
-            <p className="text-xs text-gray-500 mt-2">30% of airdrop</p>
+            <p className="text-xs text-gray-500 mt-2">Sum of referee airdrops</p>
           </div>
 
           <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">

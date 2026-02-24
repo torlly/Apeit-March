@@ -107,8 +107,8 @@ export default function LeaderboardPage() {
   const myRank = data?.me?.rank ?? null
   const myTxCount = data?.me?.taxWalletTxCount ?? null
   const myWallets = data?.me?.maskedWallets ?? []
-  const minQualifiedVolume = data?.minQualifiedVolume ?? 200
-  const maxQualifiedVolume = 500
+  const minQualifiedVolume = data?.minQualifiedVolume ?? 1000
+  const maxQualifiedVolume = 1000
 
   const canSubmit = useMemo(() => {
     if (!participantId) {

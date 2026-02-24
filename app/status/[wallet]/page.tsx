@@ -500,7 +500,7 @@ export default function EligibilityStatusPage() {
                       <span className="text-gray-400">Progress to Eligibility</span>
                       <span className="text-white font-semibold">
                         {status?.totalAmountSent 
-                          ? `${((status.totalAmountSent / 25000) * 100).toFixed(1)}%`
+                          ? `${((status.totalAmountSent / 1000) * 100).toFixed(1)}%`
                           : '0%'}
                       </span>
                     </div>
@@ -508,10 +508,10 @@ export default function EligibilityStatusPage() {
                       <div 
                         className="bg-gradient-to-r from-purple-500 to-blue-500 h-4 rounded-full transition-all duration-500 flex items-center justify-end pr-2"
                         style={{ 
-                          width: `${Math.min(((status?.totalAmountSent || 0) / 25000) * 100, 100)}%` 
+                          width: `${Math.min(((status?.totalAmountSent || 0) / 1000) * 100, 100)}%` 
                         }}
                       >
-                        {((status?.totalAmountSent || 0) / 25000) * 100 > 10 && (
+                        {((status?.totalAmountSent || 0) / 1000) * 100 > 10 && (
                           <span className="text-xs text-white font-bold">
                             {formatCurrency(status?.totalAmountSent || 0)}
                           </span>
@@ -520,7 +520,7 @@ export default function EligibilityStatusPage() {
                     </div>
                     <div className="flex justify-between text-xs text-gray-500">
                       <span>$0</span>
-                      <span>$25,000</span>
+                      <span>$1,000</span>
                     </div>
                   </div>
                   
@@ -532,11 +532,11 @@ export default function EligibilityStatusPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Required Volume:</span>
-                    <span className="text-yellow-400 font-semibold">$25,000</span>
+                    <span className="text-yellow-400 font-semibold">$1,000</span>
                   </div>
                   <div className="pt-2 border-t border-gray-600">
                     <p className="text-xs text-gray-400">
-                      Remaining: {formatCurrency(Math.max(0, 25000 - (status?.totalAmountSent || 0)))}
+                      Remaining: {formatCurrency(Math.max(0, 1000 - (status?.totalAmountSent || 0)))}
                     </p>
                   </div>
                 </div>

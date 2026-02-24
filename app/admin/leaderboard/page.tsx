@@ -53,9 +53,9 @@ export default function AdminLeaderboardPage() {
   const [savingContest, setSavingContest] = useState(false)
   const [resetting, setResetting] = useState(false)
 
-  const maxQualifiedVolume = 500
+  const maxQualifiedVolume = 1000
 
-  const minQualifiedVolume = useMemo(() => data?.minQualifiedVolume ?? 200, [data?.minQualifiedVolume])
+  const minQualifiedVolume = useMemo(() => data?.minQualifiedVolume ?? 1000, [data?.minQualifiedVolume])
 
   useEffect(() => {
     const load = async () => {

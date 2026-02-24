@@ -26,7 +26,7 @@ function walletChainKey(walletAddress: string, chain: string | null | undefined)
   return `${normalizeWalletKey(walletAddress)}:${normalizeChain(chain || '') || ''}`
 }
 
-const MIN_QUALIFIED_VOLUME_USD = 200
+const MIN_QUALIFIED_VOLUME_USD = 1000
 
 type MaskedWalletEntry = {
   masked: string | null
