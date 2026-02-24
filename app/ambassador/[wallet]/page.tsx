@@ -26,7 +26,6 @@ interface AmbassadorStats {
   eligibleReferrals: number
   totalVolume: number
   totalEarnings: number
-  totalTaxWalletTxCount: number
   referrals: Array<{
     id: string
     walletAddress: string
@@ -36,7 +35,6 @@ interface AmbassadorStats {
     isEligible: boolean
     createdAt: string
     totalEarnings: number
-    taxWalletTxCount?: number
   }>
 }
 
@@ -76,7 +74,6 @@ export default function AmbassadorDashboard() {
           eligibleReferrals: data.stats.eligibleReferrals,
           totalVolume: data.stats.totalVolume,
           totalEarnings: data.stats.totalEarnings,
-          totalTaxWalletTxCount: data.stats.totalTaxWalletTxCount || 0,
           referrals: data.referrals
         })
       } else {
@@ -97,7 +94,6 @@ export default function AmbassadorDashboard() {
             eligibleReferrals: 0,
             totalVolume: 0,
             totalEarnings: 0,
-            totalTaxWalletTxCount: 0,
             referrals: []
           })
         }
@@ -239,7 +235,7 @@ export default function AmbassadorDashboard() {
         )}
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 mb-6 lg:mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6 mb-6 lg:mb-8">
           <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
             <div className="flex items-center justify-between mb-4">
               <div className="w-12 h-12 bg-purple-600/20 rounded-lg flex items-center justify-center">
@@ -277,17 +273,6 @@ export default function AmbassadorDashboard() {
               ${stats.totalEarnings.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </p>
             <p className="text-xs text-gray-500 mt-2">Sum of referee airdrops</p>
-          </div>
-
-          <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 bg-blue-600/20 rounded-lg flex items-center justify-center">
-                <UserPlus className="w-6 h-6 text-blue-400" />
-              </div>
-            </div>
-            <p className="text-gray-400 text-sm mb-1">Transactions</p>
-            <p className="text-3xl font-bold text-green-400">{stats.totalTaxWalletTxCount}</p>
-            <p className="text-xs text-gray-500 mt-2">Tax-wallet transactions</p>
           </div>
         </div>
 
@@ -330,7 +315,7 @@ export default function AmbassadorDashboard() {
                         </span>
                         <span className="text-xs text-gray-400">{referral.chain}</span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                         <div>
                           <p className="text-gray-400 text-xs mb-1">Trading Volume</p>
                           <p className="text-white font-semibold">
@@ -347,12 +332,6 @@ export default function AmbassadorDashboard() {
                           <p className="text-gray-400 text-xs mb-1">Your Earnings</p>
                           <p className="text-yellow-400 font-semibold">
                             ${referral.totalEarnings.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-gray-400 text-xs mb-1">Transactions</p>
-                          <p className="text-white font-semibold">
-                            {referral.taxWalletTxCount ?? 0}
                           </p>
                         </div>
                         <div>
