@@ -14,13 +14,37 @@ export async function GET(request: NextRequest) {
           const referrerWallet = code.ambassadorWallet.toLowerCase()
           const referredUsers = await prisma.user.findMany({
             where: { referredBy: { equals: referrerWallet, mode: 'insensitive' } },
-            include: {
-              referrerSplits: {
-                where: { referrerWallet: referrerWallet },
-                select: { referrerAmount: true }
-              }
+            select: {
+              id: true,
+              walletAddress: true,
+              cashbackEligible: true,
+              cashbackAmount: true,
+              totalVolume: true,
             }
           })
+
+          const linkedWalletRows = await (async () => {
+            try {
+              const userIds = referredUsers.map((u) => u.id)
+              if (userIds.length === 0) return [] as any[]
+              return await prisma.$queryRaw<any[]>`
+                select "userId", "volumeUsd", "swapCount"
+                from public.linked_wallets
+                where "userId" = any(${userIds}::text[])
+              `
+            } catch {
+              return [] as any[]
+            }
+          })()
+
+          const snapshotByUserId = linkedWalletRows.reduce((acc: Record<string, { volumeUsd: number; swapCount: number }>, row: any) => {
+            const userId = String(row.userId || '')
+            if (!userId) return acc
+            acc[userId] = acc[userId] || { volumeUsd: 0, swapCount: 0 }
+            acc[userId].volumeUsd += Number(row.volumeUsd || 0)
+            acc[userId].swapCount += Number(row.swapCount || 0)
+            return acc
+          }, {})
 
           const referredWallets = referredUsers.map((u) => u.walletAddress.toLowerCase())
           const totalTaxWalletTxCount = await (async () => {
@@ -38,13 +62,22 @@ export async function GET(request: NextRequest) {
           const eligibleReferrals = referredUsers.filter(
             u => Number(u.cashbackEligible) >= 1000
           ).length
-          const totalVolume = referredUsers.reduce(
-            (sum, u) => sum + Number(u.totalVolume), 0
-          )
+
+          const totalVolume = referredUsers.reduce((sum, u) => {
+            const snapshot = snapshotByUserId[u.id]
+            const vol = snapshot?.volumeUsd != null ? Number(snapshot.volumeUsd) : Number(u.totalVolume || 0)
+            return sum + (Number.isFinite(vol) ? vol : 0)
+          }, 0)
+
+          const totalSwapCount = referredUsers.reduce((sum, u) => {
+            const snapshot = snapshotByUserId[u.id]
+            const n = snapshot?.swapCount != null ? Number(snapshot.swapCount) : 0
+            return sum + (Number.isFinite(n) ? n : 0)
+          }, 0)
+
           const totalEarnings = referredUsers.reduce(
-            (sum, u) => sum + u.referrerSplits.reduce(
-              (splitSum, split) => splitSum + Number(split.referrerAmount), 0
-            ), 0
+            (sum, u) => sum + Number(u.cashbackAmount || 0),
+            0
           )
 
           // Get ambassador info
@@ -80,6 +113,7 @@ export async function GET(request: NextRequest) {
               eligibleReferrals,
               totalVolume,
               totalEarnings,
+              totalSwapCount,
               totalTaxWalletTxCount
             }
           }
@@ -102,7 +136,8 @@ export async function GET(request: NextRequest) {
               totalReferrals: 0,
               eligibleReferrals: 0,
               totalVolume: 0,
-              totalEarnings: 0
+              totalEarnings: 0,
+              totalSwapCount: 0
             }
           }
         }

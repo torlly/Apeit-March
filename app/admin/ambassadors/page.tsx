@@ -30,6 +30,7 @@ interface Ambassador {
     eligibleReferrals: number
     totalVolume: number
     totalEarnings: number
+    totalSwapCount?: number
     totalTaxWalletTxCount?: number
   }
 }
@@ -197,6 +198,7 @@ export default function AmbassadorsPage() {
     total: ambassadors.length,
     active: ambassadors.filter(a => a.isActive).length,
     totalReferrals: ambassadors.reduce((sum, a) => sum + (a.stats?.totalReferrals || 0), 0),
+    totalSwapCount: ambassadors.reduce((sum, a) => sum + (a.stats?.totalSwapCount || 0), 0),
     totalTaxWalletTxCount: ambassadors.reduce((sum, a) => sum + (a.stats?.totalTaxWalletTxCount || 0), 0),
     totalEarnings: ambassadors.reduce((sum, a) => sum + (a.stats?.totalEarnings || 0), 0)
   }
@@ -238,14 +240,10 @@ export default function AmbassadorsPage() {
           )}
 
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Ambassadors</div>
               <div className="text-2xl font-bold text-white">{summaryStats.total}</div>
-            </div>
-            <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
-              <div className="text-gray-400 text-sm mb-1">Active</div>
-              <div className="text-2xl font-bold text-green-400">{summaryStats.active}</div>
             </div>
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Referrals</div>
@@ -253,7 +251,7 @@ export default function AmbassadorsPage() {
             </div>
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Transactions</div>
-              <div className="text-2xl font-bold text-green-400">{summaryStats.totalTaxWalletTxCount}</div>
+              <div className="text-2xl font-bold text-green-400">{summaryStats.totalSwapCount}</div>
             </div>
             <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
               <div className="text-gray-400 text-sm mb-1">Total Earnings</div>
@@ -293,11 +291,21 @@ export default function AmbassadorsPage() {
                   <thead className="bg-primary-700">
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Referral Code</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Wallet Address</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Referrals</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Transactions</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Earnings</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Status</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Eligible
+                      </th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Referrals
+                      </th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Transactions
+                      </th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Earnings
+                      </th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Status
+                      </th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Actions</th>
                     </tr>
                   </thead>
@@ -336,7 +344,7 @@ export default function AmbassadorsPage() {
                         </td>
                         <td className="px-4 py-3">
                           <span className="text-green-400 font-semibold">
-                            {ambassador.stats?.totalTaxWalletTxCount || 0}
+                            {ambassador.stats?.totalSwapCount || 0}
                           </span>
                         </td>
                         <td className="px-4 py-3">

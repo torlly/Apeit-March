@@ -45,7 +45,7 @@ export async function GET(
         const userIds = referredUsers.map((u) => u.id)
         if (userIds.length === 0) return [] as any[]
         return await prisma.$queryRaw<any[]>`
-          select "userId", "volumeUsd"
+          select "userId", "volumeUsd", "swapCount"
           from public.linked_wallets
           where "userId" = any(${userIds}::text[])
         `
@@ -54,10 +54,12 @@ export async function GET(
       }
     })()
 
-    const volumeByUserId = linkedWalletRows.reduce((acc: Record<string, number>, row: any) => {
+    const snapshotByUserId = linkedWalletRows.reduce((acc: Record<string, { volumeUsd: number; swapCount: number }>, row: any) => {
       const userId = String(row.userId || '')
       if (!userId) return acc
-      acc[userId] = (acc[userId] || 0) + Number(row.volumeUsd || 0)
+      acc[userId] = acc[userId] || { volumeUsd: 0, swapCount: 0 }
+      acc[userId].volumeUsd += Number(row.volumeUsd || 0)
+      acc[userId].swapCount += Number(row.swapCount || 0)
       return acc
     }, {})
 
@@ -114,8 +116,9 @@ export async function GET(
     const formattedUsers = referredUsers.map(user => {
       const totalEarnings = Number(user.cashbackAmount || 0)
 
-      const snapshotVolumeUsd = volumeByUserId[user.id]
-      const totalVolume = snapshotVolumeUsd != null ? Number(snapshotVolumeUsd) : Number(user.totalVolume)
+      const snapshot = snapshotByUserId[user.id]
+      const totalVolume = snapshot?.volumeUsd != null ? Number(snapshot.volumeUsd) : Number(user.totalVolume)
+      const swapCount = snapshot?.swapCount != null ? Number(snapshot.swapCount) : 0
 
       const taxWalletTxCount = txCountByWallet.get(user.walletAddress.toLowerCase()) || 0
 
@@ -124,6 +127,7 @@ export async function GET(
         walletAddress: user.walletAddress,
         chain: user.chain,
         totalVolume: Number(totalVolume || 0),
+        swapCount,
         cashbackEligible: Number(user.cashbackEligible),
         airdropAmount: Number(user.cashbackAmount),
         status: user.status,
@@ -142,6 +146,7 @@ export async function GET(
       eligibleReferrals: referredUsers.filter(u => Number(u.cashbackEligible) >= 1000).length,
       totalVolume: formattedUsers.reduce((sum, u) => sum + Number(u.totalVolume || 0), 0),
       totalEarnings: formattedUsers.reduce((sum, u) => sum + u.totalEarnings, 0),
+      totalSwapCount: formattedUsers.reduce((sum, u) => sum + Number((u as any).swapCount || 0), 0),
       totalTaxWalletTxCount: formattedUsers.reduce((sum, u) => sum + (u.taxWalletTxCount || 0), 0)
     }
 

@@ -15,7 +15,8 @@ import {
   Link as LinkIcon,
   UserPlus,
   Calendar,
-  Wallet
+  Wallet,
+  Clock
 } from 'lucide-react'
 
 interface AmbassadorStats {
@@ -26,11 +27,13 @@ interface AmbassadorStats {
   eligibleReferrals: number
   totalVolume: number
   totalEarnings: number
+  totalSwapCount?: number
   referrals: Array<{
     id: string
     walletAddress: string
     chain: string
     totalVolume: number
+    swapCount?: number
     airdropAmount: number
     isEligible: boolean
     createdAt: string
@@ -74,6 +77,7 @@ export default function AmbassadorDashboard() {
           eligibleReferrals: data.stats.eligibleReferrals,
           totalVolume: data.stats.totalVolume,
           totalEarnings: data.stats.totalEarnings,
+          totalSwapCount: data.stats.totalSwapCount,
           referrals: data.referrals
         })
       } else {
@@ -235,7 +239,7 @@ export default function AmbassadorDashboard() {
         )}
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6 mb-6 lg:mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 mb-6 lg:mb-8">
           <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
             <div className="flex items-center justify-between mb-4">
               <div className="w-12 h-12 bg-purple-600/20 rounded-lg flex items-center justify-center">
@@ -258,6 +262,19 @@ export default function AmbassadorDashboard() {
             <p className="text-gray-400 text-sm mb-1">Total Volume</p>
             <p className="text-3xl font-bold text-white">
               ${stats.totalVolume.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            </p>
+            <p className="text-xs text-gray-500 mt-2">From all referrals</p>
+          </div>
+
+          <div className="bg-primary-800/50 backdrop-blur-sm rounded-xl p-6 border border-primary-700">
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-12 h-12 bg-blue-600/20 rounded-lg flex items-center justify-center">
+                <Clock className="w-6 h-6 text-blue-400" />
+              </div>
+            </div>
+            <p className="text-gray-400 text-sm mb-1">Total Transactions</p>
+            <p className="text-3xl font-bold text-white">
+              {Number(stats.totalSwapCount || 0).toLocaleString()}
             </p>
             <p className="text-xs text-gray-500 mt-2">From all referrals</p>
           </div>
@@ -320,6 +337,12 @@ export default function AmbassadorDashboard() {
                           <p className="text-gray-400 text-xs mb-1">Trading Volume</p>
                           <p className="text-white font-semibold">
                             ${referral.totalVolume.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-400 text-xs mb-1">Transactions</p>
+                          <p className="text-white font-semibold">
+                            {Number(referral.swapCount || 0).toLocaleString()}
                           </p>
                         </div>
                         <div>

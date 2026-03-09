@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyAdminToken } from '@/lib/auth'
+import { Prisma } from '@prisma/client'
 
 export async function GET(request: NextRequest) {
   try {
@@ -44,6 +45,33 @@ export async function GET(request: NextRequest) {
     if (status && status !== 'all') {
       where.status = status.toUpperCase()
     }
+
+    const userWhereSql = (() => {
+      const conditions: Prisma.Sql[] = []
+      if (where.status) {
+        conditions.push(Prisma.sql`"status" = ${where.status}`)
+      }
+      if (conditions.length === 0) return Prisma.empty
+      return Prisma.sql`where ${Prisma.join(conditions, Prisma.sql` and `)}`
+    })()
+
+    const statsRow = await (async () => {
+      try {
+        const rows = await prisma.$queryRaw<any[]>`
+          select
+            count(*)::int as "totalUsers",
+            count(*) filter (where "status" = 'ACTIVE')::int as "activeUsers",
+            count(*) filter (where coalesce("cashbackEligible", 0) >= 1000)::int as "eligibleUsers",
+            coalesce(sum(coalesce("totalVolume", 0)), 0)::float8 as "totalVolume",
+            coalesce(sum(coalesce("cashbackAmount", 0)), 0)::float8 as "totalCashbackOwed"
+          from "User"
+          ${userWhereSql}
+        `
+        return rows?.[0] || null
+      } catch {
+        return null
+      }
+    })()
 
     // Get users with pagination - single query to avoid connection pool issues
     const users = await prisma.user.findMany({
@@ -111,17 +139,11 @@ export async function GET(request: NextRequest) {
     const { blockchainAPIs } = await import('@/services/blockchain-apis')
     const prices = await blockchainAPIs.getTokenPrices().catch(() => ({ SOL: 0, ETH: 0, BNB: 0 }))
 
-    // Skip count query to avoid connection pool issues
-    // Use a placeholder - in production, you might want to cache this
-    const total = users.length
-
-    // Calculate statistics from fetched users to minimize database queries
-    // This avoids connection pool exhaustion with pgbouncer (1 connection limit)
-    const totalUsers = users.length
-    const activeUsers = users.filter(u => u.status === 'ACTIVE').length
-    const eligibleUsers = users.filter(u => Number(u.cashbackEligible) >= 1000).length
-    const totalVolume = users.reduce((sum, u) => sum + Number(u.totalVolume || 0), 0)
-    const totalCashback = users.reduce((sum, u) => sum + Number(u.cashbackAmount || 0), 0)
+    const totalUsers = Number(statsRow?.totalUsers || 0)
+    const activeUsers = Number(statsRow?.activeUsers || 0)
+    const eligibleUsers = Number(statsRow?.eligibleUsers || 0)
+    const totalVolume = Number(statsRow?.totalVolume || 0)
+    const totalCashback = Number(statsRow?.totalCashbackOwed || 0)
 
     // Format users for frontend
     const formattedUsers = users.map((user) => {
@@ -210,8 +232,8 @@ export async function GET(request: NextRequest) {
       pagination: {
         page,
         limit,
-        total,
-        pages: Math.ceil(total / limit),
+        total: totalUsers,
+        pages: Math.ceil(totalUsers / limit),
       },
     })
   } catch (error: any) {

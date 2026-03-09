@@ -469,6 +469,8 @@ export async function POST(request: NextRequest) {
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .slice(0, 10)
 
+    const totalSwapCount = allUserSwaps.length
+
     const eligibilityResult = {
       walletAddress: primaryWallet,
       isEligible,
@@ -478,7 +480,7 @@ export async function POST(request: NextRequest) {
       referrerAmount: Math.round(referrerAmount * 100) / 100,
       referrerWallet: referrerWallet,
       accessCode: userAccessCode,
-      transactionCount: transactionDetails.length,
+      transactionCount: totalSwapCount,
       transactions: transactionDetails,
       checkedAt: new Date().toISOString(),
       threshold: ELIGIBILITY_THRESHOLD

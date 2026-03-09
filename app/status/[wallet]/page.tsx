@@ -324,7 +324,7 @@ export default function EligibilityStatusPage() {
                 <Clock className="w-6 h-6 text-blue-400" />
               </div>
               <div className="text-right">
-                <p className="text-sm text-gray-400">Transactions</p>
+                <p className="text-sm text-gray-400">Swaps</p>
                 <p className="text-xl font-bold text-white">
                   {status?.transactionCount || 0}
                 </p>
